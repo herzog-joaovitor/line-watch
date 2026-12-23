@@ -43,8 +43,9 @@ new=$(git rev-parse origin/main)
 [ "$new" = "$(cat .deployed 2> /dev/null || true)" ] && exit 0
 
 repo=$(git remote get-url origin | sed -E 's#^.*github\.com[:/]##; s#\.git$##')
-runs="https://api.github.com/repos/$repo/actions/workflows/ci.yml/runs?status=success&head_sha=$new"
-curl --fail --silent --max-time 20 "$runs" | grep -qE '"total_count": *[1-9]' || exit 0 # not yet
+url="https://api.github.com/repos/$repo/actions/workflows/ci.yml/runs?status=success&head_sha=$new"
+passed=$(curl --fail --silent --show-error --max-time 20 "$url")
+grep -qE '"total_count": *[1-9]' <<< "$passed" || exit 0 # not yet
 
 echo "Updating to $new"
 git merge --ff-only --quiet "$new"
