@@ -25,11 +25,11 @@ which the tunnel uses.
 
    ```bash
    git clone https://github.com/herzog-joaovitor/line-watch.git
-   cd line-watch/deploy
-   cp .env.example .env    # fill in both settings
-   chmod 600 .env
-   docker compose up -d --build
+   ./line-watch/deploy/setup.sh
    ```
+
+The script makes up a database password, asks for the tunnel token, saves both in `deploy/.env` (which only
+your user can read) and starts everything. Running it again is safe: it only asks for what is missing.
 
 ## Operating it
 
