@@ -87,7 +87,10 @@ async function factory(index: number): Promise<WebSocket[]> {
     await sleep(Math.random() * 3000)
     for (let n = index; running; n++) {
       const opened = reaches('opened')
-      await act({ type: 'fault', machine: MACHINE_IDS[n % 5]!, fault: 'jam' }, 'fault')
+      await act(
+        { type: 'fault', machine: MACHINE_IDS[n % MACHINE_IDS.length]!, fault: 'jam' },
+        'fault',
+      )
       await opened
       const event = seen.findLast((e) => e.type === 'opened')!
       const resolved = reaches('resolved')

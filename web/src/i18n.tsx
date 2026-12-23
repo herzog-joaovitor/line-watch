@@ -1,31 +1,41 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import type {
-  Actor,
-  Fault,
-  Incident,
-  IncidentKind,
-  MachineId,
-  MachineState,
-  Metric,
-  PlantEvent,
+import {
+  PLAN,
+  kindOf,
+  lineOf,
+  type Actor,
+  type Condition,
+  type Decision,
+  type Kind,
+  type Reason,
+  type Fault,
+  type Incident,
+  type IncidentKind,
+  type MachineId,
+  type MachineState,
+  type Metric,
+  type PlantEvent,
 } from '../../shared/protocol.ts'
+import type { OptionId } from '../../shared/plan.ts'
 
 export type Lang = 'en' | 'pt'
 
 const en = {
-  tagline: 'Simulated bottling line',
+  tagline: 'Keeps production moving when a machine fails',
   machines: {
     filler: 'Filler',
     capper: 'Capper',
     pasteurizer: 'Pasteurizer',
     labeler: 'Labeler',
     packer: 'Packer',
-  } satisfies Record<MachineId, string>,
+  } satisfies Record<Kind, string>,
   states: {
     running: 'Running',
     stopped: 'Stopped',
     blocked: 'Waiting for the next machine',
     starved: 'Waiting for bottles',
+    idle: 'Ready, no bottles sent',
+    service: 'Being repaired',
   } satisfies Record<MachineState, string>,
   noSignal: 'No signal',
   noSignalFor: (s: string) => `No signal for ${s}`,
@@ -46,14 +56,28 @@ const en = {
   startOwn: 'Start my own',
   tryAgain: 'Try again',
 
-  calm: 'The line is running normally.',
-  calmHelp: (cost: string) =>
-    `When one machine fails, the whole line stops and loses ${cost} a minute. Line Watch names the machine to fix, so nobody has to search for it. This factory is simulated, so break something.`,
-  after: 'Fixed. The line is running again.',
+  calm: 'When a machine fails, Line Watch keeps production moving.',
+  calmHelp:
+    'It moves the work to the healthy lines, speeds them up within safe limits, and shows what that saves. This factory is simulated, so go ahead and break it.',
+  watchDemo: 'Show me a failure',
+  stopDemo: 'Stop the demo',
+  demoNote: 'The demo answers and repairs this by itself.',
+  time: 'Time runs 60 times faster here: one second is one minute in the factory.',
+  after: 'Fixed, and production is back on plan.',
+  afterNoCatchUp: 'Fixed. All lines are running again.',
+  afterHelp: (cost: string, without: string) =>
+    `This failure cost ${cost}. Without moving the work, it would have cost ${without}.`,
   readReport: 'Read the report',
-  suspicious: 'Checking for a problem.',
+  suspicious: 'Something may be wrong.',
   watching:
-    'The alarm needs three bad readings in a row, or three seconds of silence, so one odd value can’t set it off.',
+    'The alarm needs three bad readings in a row, or three minutes of silence, so one odd value can’t set it off.',
+  catchingUp: (n: string) => `Making up for lost production: ${n} bottles to go.`,
+  reserving: (line: number) => `Getting ahead before line ${line} stops for maintenance.`,
+  servicing: (line: number) => `Line ${line} is stopped for planned maintenance.`,
+  blind: (line: number) =>
+    `Line Watch can’t see this machine, so it keeps line ${line} going but won’t speed it up.`,
+  unattended: 'The autopilot is off, so every line keeps its normal speed.',
+  planMaintenance: (line: number) => `Plan maintenance on line ${line}`,
   break: {
     overheat: (m: string) => `Overheat the ${m}`,
     bearing: (m: string) => `Wear out the ${m} bearing`,
@@ -90,7 +114,8 @@ const en = {
   } satisfies Record<IncidentKind, string>,
   next: {
     open: 'Acknowledge it so everyone knows somebody is on it.',
-    acknowledged: 'The machine is ready to be repaired.',
+    acknowledged:
+      'Start the repair when you are ready. The line is emptied first, so nothing in it is spoiled.',
     acknowledgedSignal: 'Reconnect it. It has been saving its readings meanwhile.',
     repairing: 'Repairing. The incident closes when the readings are back to normal.',
     managerOpen: 'Choose who goes. Only an operator can acknowledge and repair.',
@@ -105,8 +130,11 @@ const en = {
   moreProblems: (n: number) => (n === 1 ? 'and 1 more problem' : `and ${n} more problems`),
 
   rate: 'Bottles a minute',
-  lostBottles: 'Bottles lost',
-  lostValue: 'Lost production',
+  ofPlan: (plan: number) => `of ${plan} planned`,
+  behind: 'Behind plan',
+  ahead: 'Ahead of plan',
+  bottles: 'bottles',
+  savedSoFar: 'Saved so far',
 
   limit: 'Limit',
   limitOf: (metric: string) => `${metric} limit`,
@@ -114,9 +142,9 @@ const en = {
   lower: 'Lower',
   managerLimits: 'Only a manager can change the limits.',
   now: 'now',
-  secondsAgo: (s: number) => `${s} s ago`,
+  minutesAgo: (m: number) => `${m} min ago`,
   chartLabel: (metric: string, value: string, limit: string) =>
-    `${metric} over the last three minutes. Now ${value}, limit ${limit}.`,
+    `${metric} over the last two hours. Now ${value}, limit ${limit}.`,
 
   incidents: 'Incidents',
   noIncidents: 'No incidents yet.',
@@ -129,7 +157,7 @@ const en = {
   report: 'Report',
   show: 'Show',
   log: 'What happened',
-  actors: { operator: 'Operator', manager: 'Manager', visitor: 'Visitor', system: 'System' },
+  actors: { operator: 'Operator', manager: 'Manager', visitor: 'Visitor', system: 'Line Watch' },
 
   reportTitle: (n: number) => `Incident ${n}`,
   reportNote: 'Written by code from the recorded data, without AI.',
@@ -144,36 +172,102 @@ const en = {
   signOffHelp: 'A manager signs off finished incidents.',
   print: 'Print',
 
-  saving: {
-    ifFails: (m: string) =>
-      `If the ${m} fails, Line Watch says so. Without it, somebody has to search.`,
-    found: (m: string, time: string) =>
-      `Line Watch named the ${m} ${time} after the first bad reading. Without it, somebody has to search.`,
-    search:
-      'All they know is that bottles stopped coming out, so they walk back from the end of the line. It stays stopped until they find the cause.',
-    check: (n: number) => `Check ${n}`,
-    checking: 'Would be checking now',
-    notYet: 'Not checked yet',
-    notIt: 'Checked, not the cause',
-    foundHere: 'Cause found',
-    gone: (cost: string) => `${cost} lost by then`,
-    lostWith: 'Lost with Line Watch',
-    lostWithout: 'Lost without it',
-    saved: 'Saved by not searching',
-    sum: (checks: number, minutes: string, cost: string) =>
-      `${checks} ${checks === 1 ? 'machine' : 'machines'} × ${minutes} min × ${cost} a minute`,
-    year: 'Saved in a year',
-    minutes: (n: number) => `${n} min to check a machine`,
-    stops: (n: number) => (n === 1 ? '1 stop a month' : `${n} stops a month`),
-    assumption:
-      'These two numbers are assumptions, so set your own. The year assumes any machine is equally likely to fail.',
-    after: (withIt: string, without: string) =>
-      `This stop cost ${withIt}. Searching for the cause would have made it about ${without}.`,
-    inTime: (without: string) =>
-      `The alarm came early enough to fix it before any production was lost. Searching for the cause would have cost about ${without}.`,
-    report: 'Estimated saving',
-    reportText: (m: string, checks: number, time: string, cost: string) =>
-      `Finding the ${m} by hand means checking ${checks} ${checks === 1 ? 'machine' : 'machines'}, about ${time} more with the line stopped. Knowing the cause at once saved about ${cost}.`,
+  line: (n: number) => `Line ${n}`,
+  /** A machine in the middle of a sentence. */
+  machineOn: (machine: string, line: number) => `line ${line} ${machine}`,
+  conditions: {
+    ok: 'Healthy',
+    warm: 'Close to a limit, so it isn’t sped up',
+    blind: 'A machine isn’t reporting, so it isn’t sped up',
+    restarting: 'Repaired, starting slowly',
+    hot: 'Running hot, slowed to protect it',
+    worn: 'Worn, can only run slowly',
+    draining: 'Emptying before it stops',
+    service: 'Stopped for repair',
+    stopped: 'Stopped, gets no bottles',
+  } satisfies Record<Condition, string>,
+  speedOf: (max: number) => `of ${max} bottles a minute`,
+
+  reasons: {
+    normal: () => 'Every line is back to its normal speed.',
+    catch_up: () => 'Every line runs faster to make up for lost production.',
+    reserve: (line: number) => `Getting ahead before line ${line} stops for maintenance.`,
+    stopped: (line: number) => `Line ${line} stopped, so its bottles go to the others.`,
+    service: (line: number) => `Line ${line} is emptied and stopped for the work.`,
+    hot: (line: number) => `Line ${line} runs hot, so it was slowed before it shuts itself off.`,
+    worn: (line: number) => `Line ${line} can only run slowly, so it gets fewer bottles.`,
+    restarting: (line: number) => `Line ${line} is repaired and starts slowly.`,
+  } satisfies Record<Reason, (line: number) => string>,
+  speeds: (list: string) => `The lines now run at ${list}`,
+  planMet: 'enough for the whole plan.',
+  planShort: (n: number, plan: number) => `${n} of the ${plan} bottles planned each minute.`,
+
+  value: {
+    title: 'What moving the work saves',
+    without: 'Lost without Line Watch',
+    with: 'Lost with Line Watch',
+    saved: 'Saved',
+    how: 'A twin of this factory gets the same failures and repairs at the same moments, but keeps every line at its normal speed. The difference is the saving.',
+    here: 'Bottles a minute, with Line Watch',
+    twin: 'Without it',
+    chart: (here: string, twin: string) =>
+      `Bottles made each minute over the last two hours. Now ${here} with Line Watch and ${twin} without it.`,
+  },
+  options: {
+    now: (line: number) => `Ways to handle line ${line}, and what each one loses`,
+    ifStops: (line: number) => `If line ${line} stopped now, what would each choice lose?`,
+    names: {
+      nothing: 'Keep every line as it is',
+      share: 'Speed up the other lines',
+      catch_up: 'Speed them up, then catch up',
+      wait: 'Run slowly for an hour, then repair',
+    } satisfies Record<OptionId, string>,
+    notes: {
+      nothing: 'The missing bottles are never made.',
+      share: 'Most of the work moves, the rest is lost.',
+      catch_up: 'What is missing is made after the repair.',
+      wait: 'More rejected bottles, and it may still fail.',
+    } satisfies Record<OptionId, string>,
+    best: 'Cheapest one your rules allow. This is what Line Watch does.',
+    forbidden: 'Your rules don’t allow it.',
+    loses: (cost: string) => `Loses ${cost}`,
+    never: 'Doesn’t recover',
+    backIn: (minutes: string) => `Back on plan ${minutes} min after`,
+    basis:
+      'Estimates for a 20-minute repair starting now. A bottle not made loses R$2.40, one thrown away R$0.90 of material.',
+  },
+  rules: {
+    title: 'What Line Watch may do by itself',
+    autopilot: 'Move work between lines',
+    autopilotHelp: 'When off, it only warns you and every line keeps its speed.',
+    catchUp: 'Catch up after a stop',
+    catchUpHelp: 'Turn it off if late bottles are no use to you.',
+    maxSpeed: 'Fastest speed allowed',
+    maxSpeedHelp: (normal: number, rated: number) =>
+      `Normal is ${normal}. The machines are built for up to ${rated}, and it never goes past that.`,
+    managerOnly: 'Only a manager can change these.',
+    beManager: 'Switch to manager',
+  },
+  how: {
+    title: 'How it keeps production moving',
+    steps: [
+      [
+        'Notice',
+        'Every machine reports its temperature, vibration and speed each minute. Three bad readings in a row raise an alarm.',
+      ],
+      [
+        'Protect',
+        'A hot machine is slowed down before it shuts itself off. A line that stopped gets no more bottles.',
+      ],
+      [
+        'Move the work',
+        'The healthy lines speed up to cover what is missing, but never past the speed they are built for.',
+      ],
+      [
+        'Recover',
+        'The line is emptied before the repair, so nothing is spoiled. Then all three catch up with the plan.',
+      ],
+    ] as [string, string][],
   },
 
   madeBy: 'Built by',
@@ -183,7 +277,7 @@ const en = {
 type Words = typeof en
 
 const pt: Words = {
-  tagline: 'Linha de envase simulada',
+  tagline: 'Mantém a produção quando uma máquina falha',
   machines: {
     filler: 'Enchedora',
     capper: 'Tampadora',
@@ -196,6 +290,8 @@ const pt: Words = {
     stopped: 'Parada',
     blocked: 'Esperando a próxima máquina',
     starved: 'Esperando garrafas',
+    idle: 'Pronta, sem garrafas',
+    service: 'Em conserto',
   },
   noSignal: 'Sem sinal',
   noSignalFor: (s) => `Sem sinal há ${s}`,
@@ -216,14 +312,28 @@ const pt: Words = {
   startOwn: 'Abrir a minha',
   tryAgain: 'Tentar de novo',
 
-  calm: 'A linha está funcionando normalmente.',
-  calmHelp: (cost) =>
-    `Quando uma máquina falha, a linha inteira para e perde ${cost} por minuto. O Line Watch aponta qual consertar, então ninguém precisa procurar. Esta fábrica é simulada, então pode quebrar à vontade.`,
-  after: 'Resolvido. A linha voltou a funcionar.',
+  calm: 'Quando uma máquina falha, o Line Watch mantém a produção.',
+  calmHelp:
+    'Ele passa o trabalho para as linhas boas, acelera cada uma dentro de limites seguros e mostra quanto isso economiza. Esta fábrica é simulada, então pode quebrar.',
+  watchDemo: 'Mostrar uma falha',
+  stopDemo: 'Parar a demonstração',
+  demoNote: 'A demonstração responde e conserta sozinha.',
+  time: 'Aqui o tempo passa 60 vezes mais rápido: um segundo é um minuto na fábrica.',
+  after: 'Resolvido, e a produção voltou ao plano.',
+  afterNoCatchUp: 'Resolvido. Todas as linhas voltaram a funcionar.',
+  afterHelp: (cost, without) =>
+    `Esta falha custou ${cost}. Sem passar o trabalho para as outras linhas, teria custado ${without}.`,
   readReport: 'Ler o relatório',
-  suspicious: 'Verificando se há um problema.',
+  suspicious: 'Pode haver um problema.',
   watching:
-    'O alarme exige três leituras ruins seguidas, ou três segundos de silêncio, para que um valor estranho não o dispare.',
+    'O alarme exige três leituras ruins seguidas, ou três minutos de silêncio, para que um valor estranho não o dispare.',
+  catchingUp: (n) => `Recuperando a produção perdida: faltam ${n} garrafas.`,
+  reserving: (line) => `Adiantando a produção antes de parar a linha ${line} para manutenção.`,
+  servicing: (line) => `A linha ${line} está parada para a manutenção planejada.`,
+  blind: (line) =>
+    `O Line Watch não enxerga esta máquina, então mantém a linha ${line} mas não a acelera.`,
+  unattended: 'O piloto automático está desligado, então cada linha mantém a velocidade normal.',
+  planMaintenance: (line) => `Planejar manutenção na linha ${line}`,
   break: {
     overheat: (m) => `Superaquecer a ${m}`,
     bearing: (m) => `Gastar o rolamento da ${m}`,
@@ -259,7 +369,8 @@ const pt: Words = {
   },
   next: {
     open: 'Assuma o problema para todos saberem que alguém está cuidando.',
-    acknowledged: 'A máquina está pronta para o conserto.',
+    acknowledged:
+      'Comece o conserto quando quiser. A linha é esvaziada antes, para não estragar nada.',
     acknowledgedSignal: 'Reconecte. Ela guardou as leituras enquanto isso.',
     repairing: 'Consertando. O incidente fecha quando as leituras voltarem ao normal.',
     managerOpen: 'Escolha quem vai. Só um operador pode assumir e consertar.',
@@ -274,8 +385,11 @@ const pt: Words = {
   moreProblems: (n) => (n === 1 ? 'e mais 1 problema' : `e mais ${n} problemas`),
 
   rate: 'Garrafas por minuto',
-  lostBottles: 'Garrafas perdidas',
-  lostValue: 'Produção perdida',
+  ofPlan: (plan) => `de ${plan} planejadas`,
+  behind: 'Atrás do plano',
+  ahead: 'À frente do plano',
+  bottles: 'garrafas',
+  savedSoFar: 'Economia até agora',
 
   limit: 'Limite',
   limitOf: (metric) => `Limite de ${metric.toLowerCase()}`,
@@ -283,9 +397,9 @@ const pt: Words = {
   lower: 'Diminuir',
   managerLimits: 'Só um gestor pode mudar os limites.',
   now: 'agora',
-  secondsAgo: (s) => `há ${s} s`,
+  minutesAgo: (m) => `há ${m} min`,
   chartLabel: (metric, value, limit) =>
-    `${metric} nos últimos três minutos. Agora ${value}, limite ${limit}.`,
+    `${metric} nas últimas duas horas. Agora ${value}, limite ${limit}.`,
 
   incidents: 'Incidentes',
   noIncidents: 'Nenhum incidente ainda.',
@@ -298,7 +412,7 @@ const pt: Words = {
   report: 'Relatório',
   show: 'Mostrar',
   log: 'O que aconteceu',
-  actors: { operator: 'Operador', manager: 'Gestor', visitor: 'Visitante', system: 'Sistema' },
+  actors: { operator: 'Operador', manager: 'Gestor', visitor: 'Visitante', system: 'Line Watch' },
 
   reportTitle: (n) => `Incidente ${n}`,
   reportNote: 'Escrito por código a partir dos dados gravados, sem IA.',
@@ -313,35 +427,101 @@ const pt: Words = {
   signOffHelp: 'Um gestor aprova os incidentes concluídos.',
   print: 'Imprimir',
 
-  saving: {
-    ifFails: (m) => `Se a ${m} falhar, o Line Watch avisa. Sem ele, alguém precisa procurar.`,
-    found: (m, time) =>
-      `O Line Watch apontou a ${m} ${time} após a primeira leitura ruim. Sem ele, alguém precisa procurar.`,
-    search:
-      'A pessoa só sabe que pararam de sair garrafas, então volta do fim da linha até o começo. Tudo fica parado até ela achar a causa.',
-    check: (n) => `Verificação ${n}`,
-    checking: 'Estaria verificando agora',
-    notYet: 'Ainda não verificada',
-    notIt: 'Verificada, não é a causa',
-    foundHere: 'Causa encontrada',
-    gone: (cost) => `${cost} perdidos até aqui`,
-    lostWith: 'Perda com o Line Watch',
-    lostWithout: 'Perda sem ele',
-    saved: 'Economia por não procurar',
-    sum: (checks, minutes, cost) =>
-      `${checks} ${checks === 1 ? 'máquina' : 'máquinas'} × ${minutes} min × ${cost} por minuto`,
-    year: 'Economia em um ano',
-    minutes: (n) => `${n} min para verificar uma máquina`,
-    stops: (n) => (n === 1 ? '1 parada por mês' : `${n} paradas por mês`),
-    assumption:
-      'Estes dois números são suposições, então use os seus. O ano supõe que qualquer máquina tem a mesma chance de falhar.',
-    after: (withIt, without) =>
-      `Esta parada custou ${withIt}. Procurar a causa teria elevado o custo para cerca de ${without}.`,
-    inTime: (without) =>
-      `O alarme veio a tempo de consertar antes de perder produção. Procurar a causa teria custado cerca de ${without}.`,
-    report: 'Economia estimada',
-    reportText: (m, checks, time, cost) =>
-      `Encontrar a ${m} sem ajuda exige verificar ${checks} ${checks === 1 ? 'máquina' : 'máquinas'}, cerca de ${time} a mais com a linha parada. Saber a causa na hora economizou cerca de ${cost}.`,
+  line: (n) => `Linha ${n}`,
+  machineOn: (machine, line) => `${machine} da linha ${line}`,
+  conditions: {
+    ok: 'Funcionando bem',
+    warm: 'Perto de um limite, então não acelera',
+    blind: 'Uma máquina não responde, então não acelera',
+    restarting: 'Consertada, voltando devagar',
+    hot: 'Quente, mais lenta para se proteger',
+    worn: 'Gasta, só funciona devagar',
+    draining: 'Esvaziando antes de parar',
+    service: 'Parada para conserto',
+    stopped: 'Parada, não recebe garrafas',
+  },
+  speedOf: (max) => `de ${max} garrafas por minuto`,
+
+  reasons: {
+    normal: () => 'Todas as linhas voltaram à velocidade normal.',
+    catch_up: () => 'Todas as linhas aceleram para recuperar a produção perdida.',
+    reserve: (line) => `Adiantando a produção antes de parar a linha ${line} para manutenção.`,
+    stopped: (line) => `A linha ${line} parou, então as garrafas dela vão para as outras.`,
+    service: (line) => `A linha ${line} é esvaziada e parada para o serviço.`,
+    hot: (line) => `A linha ${line} está quente e foi desacelerada antes que se desligasse.`,
+    worn: (line) => `A linha ${line} só funciona devagar, então recebe menos garrafas.`,
+    restarting: (line) => `A linha ${line} foi consertada e volta devagar.`,
+  },
+  speeds: (list) => `As linhas agora fazem ${list}`,
+  planMet: 'o suficiente para todo o plano.',
+  planShort: (n, plan) => `${n} das ${plan} garrafas planejadas por minuto.`,
+
+  value: {
+    title: 'Quanto se economiza passando o trabalho',
+    without: 'Perda sem o Line Watch',
+    with: 'Perda com o Line Watch',
+    saved: 'Economia',
+    how: 'Uma gêmea desta fábrica sofre as mesmas falhas e consertos nos mesmos momentos, mas mantém cada linha na velocidade normal. A diferença é a economia.',
+    here: 'Garrafas por minuto, com o Line Watch',
+    twin: 'Sem ele',
+    chart: (here, twin) =>
+      `Garrafas feitas por minuto nas últimas duas horas. Agora ${here} com o Line Watch e ${twin} sem ele.`,
+  },
+  options: {
+    now: (line) => `Formas de lidar com a linha ${line}, e quanto cada uma perde`,
+    ifStops: (line) => `Se a linha ${line} parasse agora, quanto cada escolha perderia?`,
+    names: {
+      nothing: 'Manter todas as linhas como estão',
+      share: 'Acelerar as outras linhas',
+      catch_up: 'Acelerar as outras e depois recuperar',
+      wait: 'Seguir devagar por uma hora e então consertar',
+    },
+    notes: {
+      nothing: 'As garrafas que faltam nunca são feitas.',
+      share: 'A maior parte do trabalho muda de linha, o resto se perde.',
+      catch_up: 'O que falta é feito depois do conserto.',
+      wait: 'Mais garrafas rejeitadas, e ainda pode falhar.',
+    },
+    best: 'A mais barata que as suas regras permitem. É o que o Line Watch faz.',
+    forbidden: 'As suas regras não permitem.',
+    loses: (cost) => `Perde ${cost}`,
+    never: 'Não recupera',
+    backIn: (minutes) => `De volta ao plano ${minutes} min depois`,
+    basis:
+      'Estimativas para um conserto de 20 minutos começando agora. Uma garrafa não feita perde R$ 2,40, e uma jogada fora, R$ 0,90 de material.',
+  },
+  rules: {
+    title: 'O que o Line Watch pode fazer sozinho',
+    autopilot: 'Passar trabalho entre as linhas',
+    autopilotHelp: 'Desligado, ele só avisa e cada linha mantém a velocidade.',
+    catchUp: 'Recuperar depois de uma parada',
+    catchUpHelp: 'Desligue se garrafas atrasadas não servem para você.',
+    maxSpeed: 'Velocidade máxima permitida',
+    maxSpeedHelp: (normal, rated) =>
+      `O normal é ${normal}. As máquinas foram feitas para até ${rated}, e ele nunca passa disso.`,
+    managerOnly: 'Só um gestor pode mudar isto.',
+    beManager: 'Mudar para gestor',
+  },
+  how: {
+    title: 'Como a produção continua',
+    steps: [
+      [
+        'Perceber',
+        'Cada máquina informa temperatura, vibração e velocidade a cada minuto. Três leituras ruins seguidas disparam um alarme.',
+      ],
+      [
+        'Proteger',
+        'Uma máquina quente é desacelerada antes que se desligue. Uma linha parada não recebe mais garrafas.',
+      ],
+      [
+        'Passar o trabalho',
+        'As linhas boas aceleram para cobrir o que falta, mas nunca além da velocidade para a qual foram feitas.',
+      ],
+      [
+        'Recuperar',
+        'A linha é esvaziada antes do conserto, para não estragar nada. Depois as três alcançam o plano.',
+      ],
+    ],
   },
 
   madeBy: 'Feito por',
@@ -356,6 +536,8 @@ export interface Text {
   t: Words
   /** Machine name as used in the middle of a sentence. */
   name: (id: MachineId) => string
+  /** The same at the start of a sentence or as a title. */
+  label: (id: MachineId) => string
   number: (value: number, digits?: number) => string
   money: (value: number) => string
   /** Without cents, for estimates. */
@@ -368,11 +550,14 @@ export function makeText(lang: Lang, setLang: (lang: Lang) => void = () => {}): 
   const locale = lang === 'pt' ? 'pt-BR' : 'en-US'
   const number = (value: number, digits = 0) =>
     value.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits })
+  const t = WORDS[lang]
+  const name = (id: MachineId) => t.machineOn(t.machines[kindOf(id)].toLowerCase(), lineOf(id))
   return {
     lang,
     setLang,
-    t: WORDS[lang],
-    name: (id) => WORDS[lang].machines[id].toLowerCase(),
+    t,
+    name,
+    label: (id) => name(id).replace(/^./, (c) => c.toUpperCase()),
     number,
     money: (value) => value.toLocaleString(locale, { style: 'currency', currency: 'BRL' }),
     about: (value) =>
@@ -381,16 +566,31 @@ export function makeText(lang: Lang, setLang: (lang: Lang) => void = () => {}): 
         currency: 'BRL',
         maximumFractionDigits: 0,
       }),
+    // One real second is a minute in the factory.
     duration: (ms) => {
-      const s = Math.max(0, Math.round(ms / 1000))
-      return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`
+      const m = Math.max(0, Math.round(ms / 1000))
+      return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`
     },
-    clock: (at) => new Date(at).toLocaleTimeString(locale, { hour12: false }),
+    clock: (at) => {
+      const m = Math.floor(at / 1000) % 1440
+      return [Math.floor(m / 60), m % 60].map((n) => String(n).padStart(2, '0')).join(':')
+    },
   }
 }
 
+/** Why the lines run at the speeds they do, and whether that is enough. */
+export function explain({ reason, line, speeds }: Decision, { lang, t }: Text): string {
+  const why = t.reasons[reason](line ?? 0)
+  if (reason === 'normal') return why
+  const rounded = speeds.map(Math.round)
+  const list = `${rounded.slice(0, -1).join(', ')} ${lang === 'pt' ? 'e' : 'and'} ${rounded.at(-1)}`
+  const total = rounded.reduce((a, b) => a + b, 0)
+  return `${why} ${t.speeds(list)}, ${total >= PLAN ? t.planMet : t.planShort(total, PLAN)}`
+}
+
 /** One line of the log, as a sentence. */
-export function describe(event: PlantEvent, { lang, t, name, number }: Text): string {
+export function describe(event: PlantEvent, text: Text): string {
+  const { lang, t, name, label, number } = text
   const english = lang === 'en'
   switch (event.type) {
     case 'started':
@@ -402,13 +602,13 @@ export function describe(event: PlantEvent, { lang, t, name, number }: Text): st
         jam: ['jammed', 'Travou'],
       }
       return english
-        ? `${t.machines[event.machine]}: ${what[event.fault][0]}.`
-        : `${t.machines[event.machine]}: ${what[event.fault][1].toLowerCase()}.`
+        ? `${label(event.machine)}: ${what[event.fault][0]}.`
+        : `${label(event.machine)}: ${what[event.fault][1].toLowerCase()}.`
     }
     case 'signal_cut':
       return english
-        ? `${t.machines[event.machine]}: signal cut.`
-        : `${t.machines[event.machine]}: sinal cortado.`
+        ? `${label(event.machine)}: signal cut.`
+        : `${label(event.machine)}: sinal cortado.`
     case 'opened':
       return english
         ? `Alarm: ${t.problem[event.kind](name(event.machine))}`
@@ -430,11 +630,32 @@ export function describe(event: PlantEvent, { lang, t, name, number }: Text): st
       return english ? 'Back to normal.' : 'De volta ao normal.'
     case 'signed_off':
       return english ? 'Signed off the report.' : 'Aprovou o relatório.'
+    case 'decision':
+      return explain(event, text)
+    case 'policy': {
+      const { autopilot, maxSpeed, catchUp } = event
+      if (!autopilot) return english ? 'Turned the autopilot off.' : 'Desligou o piloto automático.'
+      return english
+        ? `Rules: speeds up to ${maxSpeed}, ${catchUp ? 'catching up' : 'not catching up'} after a stop.`
+        : `Regras: velocidade até ${maxSpeed}, ${catchUp ? 'recuperando' : 'sem recuperar'} depois de uma parada.`
+    }
+    case 'maintenance': {
+      const steps = {
+        planned: ['Maintenance planned in 30 min', 'Manutenção planejada para daqui a 30 min'],
+        postponed: [
+          'Maintenance postponed until the repairs are done',
+          'Manutenção adiada até terminarem os consertos',
+        ],
+        started: ['Maintenance started', 'Manutenção iniciada'],
+        done: ['Maintenance finished', 'Manutenção concluída'],
+      }[event.step]
+      return `${t.line(event.line)}: ${steps[english ? 0 : 1]!.replace(/^./, (c) => c.toLowerCase())}.`
+    }
     case 'limit': {
       const unit = t.units[event.metric]
       const digits = event.metric === 'vibration' ? 1 : 0
       const [from, to] = [number(event.from, digits), number(event.to, digits)]
-      const what = `${t.machines[event.machine]}, ${t.limitOf(t.metrics[event.metric]).toLowerCase()}`
+      const what = `${label(event.machine)}, ${t.limitOf(t.metrics[event.metric]).toLowerCase()}`
       return english
         ? `${what}: ${from} to ${to} ${unit}.`
         : `${what}: de ${from} para ${to} ${unit}.`

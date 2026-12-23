@@ -7,7 +7,7 @@ import {
   type Role,
   type ServerMessage,
 } from '../../shared/protocol.ts'
-import { Plant, type Pending } from './plant.ts'
+import { Plant } from './plant.ts'
 import type { Batch, Store } from './store.ts'
 
 // Keeps the open factories in memory, moves them forward once a second, sends every change to the
@@ -15,7 +15,7 @@ import type { Batch, Store } from './store.ts'
 
 const PAUSE_AFTER_MS = 20_000
 const MAX_VIEWERS = 10
-const MAX_UNSAVED_READINGS = 3000 // per factory: ten minutes without a database
+const MAX_UNSAVED_READINGS = 9000 // per factory: ten minutes without a database
 
 export interface Viewer {
   role: Role
@@ -151,7 +151,7 @@ export class Hub {
   private publish(room: Room, now: number): void {
     const changes = room.plant.drain()
     this.remember(room, changes)
-    const { stats, monitor } = room.plant
+    const { stats, control, monitor } = room.plant
     const message: ServerMessage = {
       type: 'update',
       now,
@@ -160,12 +160,14 @@ export class Hub {
       events: changes.events,
       ...(changes.limitsChanged && { limits: monitor.state.limits }),
       stats,
+      control,
+      output: changes.output,
       viewers: room.viewers.size,
     }
     for (const viewer of room.viewers) viewer.send(message)
   }
 
-  private remember(room: Room, changes: Pending): void {
+  private remember(room: Room, changes: Batch): void {
     const { unsaved } = room
     unsaved.readings.push(...changes.readings)
     if (unsaved.readings.length > MAX_UNSAVED_READINGS) {
@@ -188,7 +190,7 @@ export class Hub {
         console.error('Could not save, will retry:', error.message)
         const newer = room.unsaved
         room.unsaved = batch
-        this.remember(room, { ...newer, limitsChanged: false })
+        this.remember(room, newer)
       })
       .finally(() => {
         room.saving = null

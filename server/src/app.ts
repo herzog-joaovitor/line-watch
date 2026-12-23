@@ -6,7 +6,10 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import {
   FAULTS,
+  LINES,
   MACHINE_IDS,
+  NORMAL_SPEED,
+  RATED_SPEED,
   TECHNICIANS,
   type ClientMessage,
   type ServerMessage,
@@ -29,6 +32,13 @@ const Message: z.ZodType<ClientMessage> = z.discriminatedUnion('type', [
     machine,
     metric: z.enum(['temperature', 'vibration']),
     value: z.number(),
+  }),
+  z.strictObject({ type: z.literal('maintenance'), line: z.literal(LINES) }),
+  z.strictObject({
+    type: z.literal('policy'),
+    autopilot: z.boolean(),
+    maxSpeed: z.int().min(NORMAL_SPEED).max(RATED_SPEED),
+    catchUp: z.boolean(),
   }),
 ])
 

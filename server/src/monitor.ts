@@ -3,6 +3,7 @@ import {
   MACHINE_IDS,
   SIGNAL_TIMEOUT_MS,
   SPECS,
+  kindOf,
   type Incident,
   type IncidentKind,
   type Limits,
@@ -48,7 +49,7 @@ export function initialMonitor(now: number): MonitorState {
       },
       good: 0,
     })),
-    limits: per((id) => ({ ...SPECS[id].limits })),
+    limits: per((id) => ({ ...SPECS[kindOf(id)].limits })),
     nextIncident: 1,
     duplicates: 0,
   }
@@ -155,6 +156,7 @@ export class Monitor {
     }
     const settled =
       reading.state !== 'stopped' &&
+      reading.state !== 'service' &&
       reading.temperature < limits.temperature * CLOSE_BELOW &&
       reading.vibration < limits.vibration * CLOSE_BELOW
     watch.good = settled ? watch.good + 1 : 0
@@ -183,7 +185,8 @@ export class Monitor {
       assignee: null,
       peak,
       limit,
-      lost: 0,
+      cost: 0,
+      costWithout: 0,
       recovered: 0,
     }
     this.incidents.push(incident)

@@ -8,7 +8,7 @@ import {
   type Reading,
   type Role,
 } from '../../shared/protocol.ts'
-import type { Pending, PlantState, Saved } from './plant.ts'
+import { STATE_VERSION, type Pending, type PlantState, type Saved } from './plant.ts'
 
 // All the SQL. Every write can be repeated safely, so a batch that may or may not have been saved
 // before a connection dropped is simply sent again.
@@ -55,7 +55,7 @@ const READING_COLUMNS = `machine, seq, (extract(epoch FROM at) * 1000)::float8 A
 // Tokens are random and long, so a plain hash is enough: there is nothing to guess.
 const hash = (token: string) => createHash('sha256').update(token).digest('hex')
 
-export type Batch = Omit<Pending, 'limitsChanged'>
+export type Batch = Pick<Pending, 'readings' | 'incidents' | 'events'>
 
 export class Store {
   private pool: pg.Pool
@@ -101,7 +101,8 @@ export class Store {
       'SELECT state FROM plants WHERE id = $1',
       [id],
     )
-    if (!plant.rows[0]) return null
+    // A factory saved by an older version can't be continued, so its owner gets a new one.
+    if (plant.rows[0]?.state.version !== STATE_VERSION) return null
     const [readings, incidents, events] = await Promise.all([
       this.pool.query<Reading>(
         `SELECT ${READING_COLUMNS} FROM (

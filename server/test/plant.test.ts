@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   MACHINE_IDS,
   SPECS,
+  kindOf,
   limitRange,
   type Incident,
   type IncidentKind,
@@ -39,8 +40,7 @@ describe('a healthy line', () => {
     const { plant, run } = setup()
     run(600)
     expect(plant.monitor.incidents).toEqual([])
-    expect(plant.stats).toMatchObject({ rate: 40, lost: 0 })
-    expect(plant.stats.produced).toBeGreaterThanOrEqual(399)
+    expect(plant.stats).toMatchObject({ rates: [40, 40, 40], behind: 0, cost: 0, costWithout: 0 })
   })
 
   it('stays quiet with real sensor noise', () => {
@@ -59,31 +59,34 @@ describe('from fault to repair', () => {
     const { plant, run, until, only, now } = setup()
     run(5)
     expect(
-      plant.command('operator', { type: 'fault', machine: 'pasteurizer', fault }, now()),
+      plant.command('operator', { type: 'fault', machine: '1-pasteurizer', fault }, now()),
     ).toBeNull()
     const detected = until(() => plant.monitor.incidents.length > 0)
     expect(detected).toBeLessThanOrEqual(15)
     run(20)
     // The machine also stops by now, but it is still one problem.
     expect(only()).toMatchObject({ kind: kind satisfies IncidentKind, status: 'open' })
-    expect(only().lost).toBeGreaterThan(0)
+    expect(only().costWithout).toBeGreaterThan(0)
 
     const { id } = only()
     expect(plant.command('operator', { type: 'repair', incident: id }, now())).toBe('not_now')
     expect(plant.command('operator', { type: 'acknowledge', incident: id }, now())).toBeNull()
     expect(plant.command('operator', { type: 'repair', incident: id }, now())).toBeNull()
     until(() => only().status === 'resolved', 40)
-    until(() => plant.stats.rate === 40)
+    until(() => plant.control.decision.reason === 'normal', 90)
 
-    const { lost } = only()
+    const { cost, costWithout } = only()
+    expect(cost).toBeLessThan(costWithout / 5)
     run(30)
-    expect(only()).toMatchObject({ status: 'resolved', lost })
+    expect(only()).toMatchObject({ status: 'resolved', cost, costWithout })
+    expect(plant.stats).toMatchObject({ rates: [40, 40, 40] })
+    expect(plant.behind).toBeLessThanOrEqual(0)
   })
 
   it('needs three bad readings in a row', () => {
     const { plant, run, now } = setup()
     run(5)
-    plant.command('operator', { type: 'fault', machine: 'labeler', fault: 'jam' }, now())
+    plant.command('operator', { type: 'fault', machine: '1-labeler', fault: 'jam' }, now())
     run(2)
     expect(plant.monitor.incidents).toEqual([])
     run(1)
@@ -93,18 +96,18 @@ describe('from fault to repair', () => {
   it('blames the machine that failed, not the ones waiting for it', () => {
     const { plant, run, only, now } = setup()
     run(5)
-    plant.command('operator', { type: 'fault', machine: 'pasteurizer', fault: 'jam' }, now())
+    plant.command('operator', { type: 'fault', machine: '1-pasteurizer', fault: 'jam' }, now())
     run(15)
-    expect(lastState(plant, 'filler')).toBe('blocked')
-    expect(lastState(plant, 'capper')).toBe('blocked')
-    expect(lastState(plant, 'pasteurizer')).toBe('stopped')
-    expect(lastState(plant, 'packer')).toBe('starved')
-    expect(only().machine).toBe('pasteurizer')
+    expect(lastState(plant, '1-filler')).toBe('blocked')
+    expect(lastState(plant, '1-capper')).toBe('blocked')
+    expect(lastState(plant, '1-pasteurizer')).toBe('stopped')
+    expect(lastState(plant, '1-packer')).toBe('starved')
+    expect(only().machine).toBe('1-pasteurizer')
   })
 
   it("won't break a machine twice", () => {
     const { plant, now } = setup()
-    const jam = { type: 'fault', machine: 'filler', fault: 'jam' } as const
+    const jam = { type: 'fault', machine: '1-filler', fault: 'jam' } as const
     expect(plant.command('operator', jam, now())).toBeNull()
     expect(plant.command('operator', jam, now())).toBe('not_now')
   })
@@ -114,17 +117,17 @@ describe('a lost signal', () => {
   it('raises an alarm, then recovers every missing reading exactly once', () => {
     const { plant, run, only, now } = setup()
     run(10)
-    plant.command('operator', { type: 'cut_signal', machine: 'capper' }, now())
+    plant.command('operator', { type: 'cut_signal', machine: '1-capper' }, now())
     run(20)
-    expect(only()).toMatchObject({ kind: 'signal', machine: 'capper' })
-    expect(plant.monitor.history.capper).toHaveLength(10)
+    expect(only()).toMatchObject({ kind: 'signal', machine: '1-capper' })
+    expect(plant.monitor.history['1-capper']).toHaveLength(10)
 
     const { id } = only()
     plant.command('operator', { type: 'acknowledge', incident: id }, now())
     plant.command('operator', { type: 'repair', incident: id }, now())
     run(1)
     expect(only()).toMatchObject({ status: 'resolved', recovered: 20 })
-    const seqs = plant.monitor.history.capper.map((r) => r.seq)
+    const seqs = plant.monitor.history['1-capper'].map((r) => r.seq)
     expect(seqs).toEqual(Array.from({ length: 31 }, (_, i) => i + 1))
     // The gateway repeated its last three readings to be safe.
     expect(plant.state.monitor.duplicates).toBe(3)
@@ -133,8 +136,8 @@ describe('a lost signal', () => {
   it('finds a problem that happened while the signal was down', () => {
     const { plant, run, now } = setup()
     run(10)
-    plant.command('operator', { type: 'cut_signal', machine: 'filler' }, now())
-    plant.command('operator', { type: 'fault', machine: 'filler', fault: 'jam' }, now())
+    plant.command('operator', { type: 'cut_signal', machine: '1-filler' }, now())
+    plant.command('operator', { type: 'fault', machine: '1-filler', fault: 'jam' }, now())
     const failedAt = now() + 1000
     run(20)
     const signal = plant.monitor.incidents[0]!
@@ -150,7 +153,7 @@ describe('who may do what', () => {
   function withIncident() {
     const ctx = setup()
     ctx.run(5)
-    ctx.plant.command('operator', { type: 'fault', machine: 'packer', fault: 'jam' }, ctx.now())
+    ctx.plant.command('operator', { type: 'fault', machine: '1-packer', fault: 'jam' }, ctx.now())
     ctx.run(5)
     return { ...ctx, id: ctx.only().id }
   }
@@ -161,7 +164,7 @@ describe('who may do what', () => {
       assign: plant.command(role, { type: 'assign', incident: id, to: 'Ana' }, now()),
       limit: plant.command(
         role,
-        { type: 'limit', machine: 'filler', metric: 'temperature', value: 60 },
+        { type: 'limit', machine: '1-filler', metric: 'temperature', value: 60 },
         now(),
       ),
       acknowledge: plant.command(role, { type: 'acknowledge', incident: id }, now()),
@@ -202,7 +205,7 @@ describe('who may do what', () => {
     // Healthy readings also sit low enough to close an incident.
     for (const machine of MACHINE_IDS) {
       const { min } = limitRange(machine, 'temperature')
-      expect(SPECS[machine].temperature + 0.4).toBeLessThan(min * 0.95)
+      expect(SPECS[kindOf(machine)].temperature + 0.4).toBeLessThan(min * 0.95)
     }
   })
 
@@ -211,7 +214,7 @@ describe('who may do what', () => {
     const set = (value: number) =>
       plant.command(
         'manager',
-        { type: 'limit', machine: 'filler', metric: 'temperature', value },
+        { type: 'limit', machine: '1-filler', metric: 'temperature', value },
         now(),
       )
     expect(set(500)).toBe('out_of_range')

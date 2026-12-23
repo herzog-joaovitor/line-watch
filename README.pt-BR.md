@@ -2,84 +2,120 @@
 
 [![CI](https://github.com/herzog-joaovitor/line-watch/actions/workflows/ci.yml/badge.svg)](https://github.com/herzog-joaovitor/line-watch/actions/workflows/ci.yml)
 
+**Quando uma máquina falha, o Line Watch mantém a produção.** Ele passa o trabalho para as linhas boas,
+acelera cada uma dentro de limites seguros, recupera o atraso depois do conserto e mostra quanto dinheiro
+isso economizou.
+
 **[Testar a demonstração](https://linewatch.joaovitor-herzog.com)** · [Read in English](README.md)
 
-Quando uma máquina de uma linha de produção falha, a linha inteira para e perde dinheiro até alguém
-descobrir qual consertar. **O Line Watch aponta essa máquina em segundos, então ninguém precisa procurar.**
+![A linha 1 superaquece. Ela foi desacelerada e as linhas 2 e 3 aceleraram, então o plano é cumprido](docs/images/alarm-pt.jpg)
 
-É uma sala de controle ao vivo de uma pequena linha de envase simulada, feita para você quebrar.
-Superaqueça uma máquina, trave outra ou corte o sinal. O alarme toca, você conserta, e um relatório mostra
-quanto custou.
+A fábrica é simulada, e cada visitante tem a sua para quebrar.
 
-![A pasteurizadora superaquecendo: a máquina e as leituras dela ficam vermelhas e o resto da tela continua cinza](docs/images/alarm-pt.jpg)
+## O problema
 
-A fábrica, as máquinas e as leituras são simuladas. Cada visitante tem a sua.
+Uma linha de produção parada perde dinheiro a cada minuto até voltar. A maioria dos monitoramentos só envia
+um alarme, então a perda continua até alguém chegar e consertar a máquina. O Line Watch age nesse meio-tempo.
 
-## Quanto economiza
+Esta é uma máquina superaquecida, da demonstração guiada:
 
-![A busca que o Line Watch evita: três máquinas para verificar, com a perda crescendo a cada uma](docs/images/savings-pt.jpg)
+|                                   | Sem o Line Watch                        | Com o Line Watch                                    |
+| --------------------------------- | --------------------------------------- | --------------------------------------------------- |
+| A máquina                         | esquenta até se desligar                | é desacelerada a tempo e continua                   |
+| As outras duas linhas             | seguem como sempre                      | aceleram de 40 para 48 garrafas por minuto          |
+| Garrafas dentro da pasteurizadora | 30 se estragam                          | a linha é esvaziada antes, então nenhuma se estraga |
+| Depois do conserto                | as garrafas que faltam nunca são feitas | as três linhas aceleram até não faltar nada         |
+| **Quanto a falha custa**          | **cerca de R$ 3.075**                   | **cerca de R$ 69**                                  |
 
-Esta linha faz 40 garrafas por minuto, de R$ 2,40 cada, então cada minuto parado custa **R$ 96**. Sem
-monitoramento, alguém vê que pararam de sair garrafas e volta do fim da linha verificando cada máquina. Se
-a pasteurizadora falhou, são três máquinas:
+## De onde vêm os números
 
-> 3 máquinas × 2 minutos × R$ 96 = **R$ 576 economizados em uma parada**, ou cerca de R$ 27.600 por ano com
-> quatro paradas por mês
+A economia é calculada, não chutada. Ao lado da sua fábrica, o servidor roda uma **gêmea** que sofre as mesmas
+falhas e os mesmos consertos nos mesmos momentos, mas em que cada linha mantém a velocidade normal. A economia
+é a diferença entre as duas.
 
-Os dois minutos e as quatro paradas são suposições, não medições, e o app deixa mudar os dois. O conserto
-demora o mesmo de qualquer forma, então não conta como economia.
+Ainda é uma simulação, então depende de como é a fábrica simulada:
 
-## O que experimentar
+| Suposição               | Valor                                                                 |
+| ----------------------- | --------------------------------------------------------------------- |
+| Velocidade              | 40 garrafas por minuto em cada linha, com máquinas feitas para até 48 |
+| Uma garrafa não feita   | perde R$ 2,40                                                         |
+| Uma garrafa jogada fora | perde R$ 0,90 de material                                             |
+| Acima de 40             | 1% a mais de garrafas rejeitadas                                      |
+| Um conserto             | leva 20 minutos, igual nas duas fábricas                              |
+| A gêmea                 | ninguém passa trabalho à mão nem faz hora extra para recuperar        |
 
-1. **Superaqueça a pasteurizadora.** Seja rápido e o conserto termina antes de perder produção. O alarme aparece depois de três leituras acima do limite. As
-   máquinas anteriores enchem de garrafas e as seguintes ficam sem, mas só a que falhou gera alarme.
-2. **Corte o sinal da tampadora.** A tela mostra o que deixou de saber. Reconecte, e as leituras que ela
-   guardou preenchem o buraco no gráfico.
-3. **Abra também no celular.** As duas telas mostram a mesma fábrica. Mude uma para gestor para enviar um
-   técnico, alterar limites e aprovar relatórios, o que um operador não pode fazer.
-4. **Recarregue a página.** A fábrica continua de onde estava.
+A velocidade extra é pequena de propósito. As linhas costumam andar na velocidade que rende mais garrafas
+boas, que pode ficar [um pouco abaixo da nominal](https://www.fabrico.io/blog/line-speed-trial/). O Line Watch
+só usa essa folga, e só enquanto algo está errado. Se todas as linhas já andassem no limite, não haveria ganho
+em passar o trabalho, só em esvaziar uma linha antes de pará-la.
+
+## Como usar
+
+1. **Aperte "Mostrar uma falha".** Uma máquina superaquece, e a demonstração responde e conserta sozinha.
+   Leva cerca de um minuto. Um segundo é um minuto na fábrica.
+2. **Quebre você mesmo.** Cada problema recebe uma resposta diferente:
+
+   | Você faz isto           | O Line Watch faz isto                                                                   |
+   | ----------------------- | --------------------------------------------------------------------------------------- |
+   | Superaquece uma máquina | Desacelera a linha antes que ela se desligue e passa o resto do trabalho para as outras |
+   | Gasta um rolamento      | Percebe que a linha só anda devagar e envia só o que ela aguenta                        |
+   | Trava uma máquina       | Manda as garrafas para as outras linhas antes mesmo de confirmar o alarme               |
+   | Corta um sinal          | Mantém a linha, mas não acelera uma máquina que não enxerga                             |
+   | Planeja uma manutenção  | Faz uma reserva antes, então a parada não perde produção                                |
+
+3. **Compare as escolhas.** "Formas de lidar com a linha 1" dá o preço de cada opção e marca a que o Line
+   Watch segue.
+4. **Seja o dono.** Mude para gestor para desligar o piloto automático, baixar a velocidade máxima ou proibir
+   a recuperação. Depois quebre algo de novo e compare.
+5. **Leia o relatório** de cada falha: toda decisão, o motivo e quanto custou.
+6. **Abra também no celular.** As duas telas mostram a mesma fábrica.
 
 ## Como funciona
 
 ```mermaid
 flowchart LR
     subgraph Servidor
-        S[Máquinas simuladas] --> G[Gateways<br>guardam leituras sem conexão]
-        G --> M[Monitoramento<br>regras fixas de alarme]
+        S[Três linhas simuladas] --> G[Gateways<br>guardam leituras sem conexão]
+        G --> M[Monitoramento<br>encontra problemas]
+        M --> C[Controlador<br>divide o trabalho]
+        C -->|velocidade de cada linha| S
+        T[Fábrica gêmea<br>mesmas falhas, sem controle] -.->|compara o custo| H
         M --> H[Fábricas ao vivo]
+        C --> H
     end
     H <-->|WebSocket| B[Navegadores]
     H -->|lotes| P[(PostgreSQL)]
 ```
 
-- **O monitoramento só sabe o que as máquinas enviam.** O simulador e o monitoramento são separados, então
-  sem sinal ele fica mesmo às cegas até as leituras chegarem.
-- **Leituras atrasadas valem pela hora em que foram medidas.** Um problema que aconteceu sem sinal recebe
-  a hora real em que começou. Leituras repetidas são reconhecidas pelo número e descartadas.
+- **Ele decide com regras, não com IA.** A mesma situação recebe sempre a mesma decisão, com um motivo que
+  qualquer pessoa entende. O dono precisa confiar nele para mexer na velocidade de uma linha.
+- **Ele respeita limites.** Nunca passa da velocidade nominal, nunca acelera uma máquina que não enxerga ou
+  que está perto de um limite, e nunca religa uma máquina em conserto. Um teste quebra máquinas ao acaso por
+  2.000 minutos de fábrica para conferir a velocidade.
+- **Ele só sabe o que as máquinas enviam.** O simulador é separado, então sem sinal ele fica mesmo às cegas.
+  Ainda assim percebe uma máquina muda que parou, porque as vizinhas começam a esperar.
+- **Leituras atrasadas valem pela hora em que foram medidas.** As repetidas são reconhecidas e descartadas.
 - **Uma falha, um alarme.** Máquinas à espera de uma vizinha quebrada aparecem esperando, não quebradas.
-- **As pessoas vêm antes do banco de dados.** As mudanças chegam primeiro às telas e são salvas em
-  seguida. Se o banco cair, a fábrica continua e salva tudo quando ele voltar.
+- **As pessoas vêm antes do banco de dados.** As mudanças chegam primeiro às telas e são salvas em seguida.
+  Se o banco cair, a fábrica continua e salva tudo quando ele voltar.
 - **O servidor decide quem pode fazer o quê.** Cada papel tem uma chave, e toda ação fica registrada.
 - **Cor significa problema.** Como em salas de controle reais, a tela fica cinza enquanto tudo vai bem.
-  Alarmes são vermelhos com um triângulo, e sinais perdidos são azuis com um círculo partido, então a cor
-  nunca é a única pista.
-- **O relatório é escrito por código, não por IA**, então só afirma o que foi gravado. A
-  economia é uma estimativa, e aparece como tal.
+- **O relatório é escrito por código, não por IA**, então só afirma o que foi gravado.
 
 A [arquitetura](docs/architecture.md) (em inglês) explica cada ponto com mais detalhes.
 
 ## Resultados medidos
 
-200 fábricas abertas ao mesmo tempo com duas telas cada, todas quebrando e consertando máquinas, por 30
+200 fábricas abertas ao mesmo tempo com duas telas cada, todas quebrando e consertando máquinas, por 40
 segundos. Servidor, banco e teste rodaram juntos em um computador de desenvolvimento, então estes números
 não incluem o atraso da internet:
 
 | Medida                                   | Resultado                     |
 | ---------------------------------------- | ----------------------------- |
-| Da ação de uma pessoa à conexão da outra | mediana de 4 ms, p99 de 17 ms |
+| Da ação de uma pessoa à conexão da outra | mediana de 4 ms, p99 de 22 ms |
 | Conexões ao vivo                         | 400, nenhuma caiu             |
-| Leituras gravadas                        | 211.450, nenhuma faltando     |
-| Uso do servidor                          | 7% de um núcleo, 228 MB       |
+| Leituras gravadas                        | 483.255, nenhuma faltando     |
+| Uso do servidor                          | 15% de um núcleo, 304 MB      |
 
 Para repetir: `npm run build && npm run load`.
 
@@ -106,11 +142,12 @@ npx playwright install chromium                     # uma vez
 npm run build && npm run e2e                        # o app inteiro em um navegador
 ```
 
-- As regras de alarme usam um relógio falso, então horas de fábrica levam milissegundos.
+- Nos testes a fábrica usa um relógio falso, então horas de produção levam milissegundos.
+- Um teste compara os preços mostrados ao dono com o que depois acontece na fábrica.
 - Os testes do servidor usam PostgreSQL e WebSockets de verdade. Um deles corta as conexões com o banco no
   meio das gravações e confere que nenhuma leitura se perde.
-- Os testes no navegador cobrem o conserto completo, duas pessoas na mesma fábrica, quedas de conexão, um
-  celular em português e acessibilidade.
+- Os testes no navegador cobrem a demonstração guiada, um conserto completo, a manutenção planejada, as regras
+  do dono, duas pessoas na mesma fábrica, quedas de conexão, um celular em português e acessibilidade.
 
 ## Feito com
 

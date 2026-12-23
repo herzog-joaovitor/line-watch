@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { SPECS, type MachineId, type Metric, type Reading } from '../../shared/protocol.ts'
+import { SPECS, kindOf, type MachineId, type Metric, type Reading } from '../../shared/protocol.ts'
 import { useText } from './i18n.tsx'
 
 const GAP_MS = 2500 // readings come every second: a longer step means some are missing
@@ -29,7 +29,7 @@ export function Sparkline(props: {
 }) {
   const { readings, machine, metric, limit, now } = props
   const from = now - 60_000
-  const low = SPECS[machine][metric] * 0.8
+  const low = SPECS[kindOf(machine)][metric] * 0.8
   const high = Math.max(limit * 1.05, ...readings.map((r) => r[metric]))
   const x = (at: number) => ((at - from) / 60_000) * 100
   const y = (r: Reading) => 24 - ((r[metric] - low) / (high - low)) * 22
@@ -82,7 +82,7 @@ export function Chart(props: {
     [readings, from, to],
   )
   const values = visible.map((r) => r[metric])
-  const low = Math.min(SPECS[machine][metric] * 0.8, ...values)
+  const low = Math.min(SPECS[kindOf(machine)][metric] * 0.8, ...values)
   const high = Math.max(limit * 1.12, ...values.map((v) => v * 1.05))
   const x = (at: number) => PAD.left + ((at - from) / (to - from)) * (W - PAD.left - PAD.right)
   const y = (v: number) => H - PAD.bottom - ((v - low) / (high - low)) * (H - PAD.top - PAD.bottom)
@@ -104,10 +104,10 @@ export function Chart(props: {
   const when = (at: number) => {
     if (!live) return clock(at)
     const s = Math.round((to - at) / 1000)
-    return s <= 1 ? t.now : t.secondsAgo(s)
+    return s <= 1 ? t.now : t.minutesAgo(s)
   }
   const marks = live
-    ? [150, 100, 50].map((s) => ({ at: to - s * 1000, label: t.secondsAgo(s) }))
+    ? [100, 50].map((s) => ({ at: to - s * 1000, label: t.minutesAgo(s) }))
     : [0.15, 0.5, 0.85].map((f) => from + (to - from) * f).map((at) => ({ at, label: clock(at) }))
   const label = t.chartLabel(
     t.metrics[metric],

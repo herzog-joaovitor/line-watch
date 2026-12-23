@@ -1,8 +1,8 @@
 {
   "name": "line-watch",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "A live control room for a simulated bottling line that visitors can break and repair.",
+  "description": "Keeps a simulated bottling plant producing when a machine fails, and shows what that saves.",
   "license": "MIT",
   "author": "João Vitor Herzog",
   "type": "module",

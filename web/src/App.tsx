@@ -1,24 +1,31 @@
 import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import {
-  BOTTLE_VALUE,
   FAULTS,
-  MACHINE_IDS,
+  LINES,
+  NORMAL_SPEED,
+  PLAN,
+  RATED_SPEED,
+  HISTORY,
   TECHNICIANS,
+  kindOf,
   limitRange,
+  lineOf,
+  machinesOf,
   type Command,
   type Fault,
   type Incident,
+  type Line,
   type MachineId,
   type Metric,
   type Role,
 } from '../../shared/protocol.ts'
 import { Chart, Sparkline } from './Chart.tsx'
-import { actorOf, describe, useText } from './i18n.tsx'
+import { actorOf, describe, explain, useText } from './i18n.tsx'
 import { useLive, type Live } from './live.ts'
 import { activeIncidents, lookOf, mostUrgent, type PlantView } from './plant.ts'
 import { ReportDialog } from './Report.tsx'
-import { Savings } from './Savings.tsx'
-import { ASSUMED, MINUTE_VALUE, savedOn, type Assumptions } from './savings.ts'
+import { useTour } from './tour.ts'
+import { How, Options, Rules, Value } from './Value.tsx'
 
 const Scene = lazy(() => import('./Scene.tsx'))
 const METRICS: Metric[] = ['temperature', 'vibration']
@@ -39,9 +46,9 @@ export function App() {
   const live = useLive()
   const { t } = useText()
   const { view, phase } = live
-  const [selected, setSelected] = useState<MachineId>('pasteurizer')
+  const [selected, setSelected] = useState<MachineId>('1-pasteurizer')
   const [reportId, setReportId] = useState<number | null>(null)
-  const [assumed, setAssumed] = useState(ASSUMED)
+  const tour = useTour(live)
   const urgent = view ? mostUrgent(view) : undefined
 
   // Bring a new problem into view, but don't move away while somebody handles another one.
@@ -86,18 +93,38 @@ export function App() {
       )}
       <main>
         <div className="lead">
-          <Guide view={view} live={live} urgent={urgent} assumed={assumed} onReport={setReportId} />
+          <Guide view={view} live={live} urgent={urgent} tour={tour} onReport={setReportId} />
           <Totals view={view} />
         </div>
-        <div className="scene">
-          <Optional>
-            <Suspense fallback={null}>
-              <Scene view={view} onSelect={setSelected} />
-            </Suspense>
-          </Optional>
+        <div className="floor">
+          <div className="scene">
+            <Optional>
+              <Suspense fallback={null}>
+                <Scene view={view} onSelect={setSelected} />
+              </Suspense>
+            </Optional>
+          </div>
+          <div className="lines">
+            {LINES.map((line) => (
+              <LinePanel
+                key={line}
+                line={line}
+                view={view}
+                selected={lineOf(selected) === line}
+                onSelect={() => setSelected(`${line}-${kindOf(selected)}`)}
+              />
+            ))}
+          </div>
         </div>
+        <Value view={view} now={serverNow(view)} />
+        <div className="choices">
+          <Options view={view} line={lineOf(selected)} />
+          <Rules view={view} live={live} />
+        </div>
+        <How />
+        <h2 className="machines-title">{t.line(lineOf(selected))}</h2>
         <div className="machines">
-          {MACHINE_IDS.map((id) => (
+          {machinesOf(lineOf(selected)).map((id) => (
             <MachineColumn
               key={id}
               id={id}
@@ -107,13 +134,6 @@ export function App() {
             />
           ))}
         </div>
-        <Savings
-          machine={selected}
-          view={view}
-          now={serverNow(view)}
-          assumed={assumed}
-          onAssume={setAssumed}
-        />
         <div className="lower">
           <Detail id={selected} view={view} send={live.send} />
           <div className="history">
@@ -134,7 +154,6 @@ export function App() {
           incident={report}
           view={view}
           live={live}
-          assumed={assumed}
           onClose={() => setReportId(null)}
         />
       )}
@@ -235,63 +254,133 @@ function TopBar({ live }: { live: Live }) {
 }
 
 const SUGGESTIONS: { machine: MachineId; what: Fault | 'signal' }[] = [
-  { machine: 'pasteurizer', what: 'overheat' },
-  { machine: 'filler', what: 'bearing' },
-  { machine: 'labeler', what: 'jam' },
-  { machine: 'capper', what: 'signal' },
+  { machine: '2-labeler', what: 'jam' },
+  { machine: '3-filler', what: 'bearing' },
+  { machine: '1-capper', what: 'signal' },
 ]
 
 const breakCommand = (machine: MachineId, what: Fault | 'signal'): Command =>
   what === 'signal' ? { type: 'cut_signal', machine } : { type: 'fault', machine, fault: what }
 
-/** One sentence about the line and the one thing to do next. */
+type Tour = ReturnType<typeof useTour>
+
+/** One line per production line: how it is, how fast it runs and how much room it has left. */
+function LinePanel(props: {
+  line: Line
+  view: PlantView
+  selected: boolean
+  onSelect: () => void
+}) {
+  const { line, view, selected, onSelect } = props
+  const { t, number } = useText()
+  const condition = view.control.conditions[line - 1]!
+  const rate = view.stats.rates[line - 1]!
+  const looks = machinesOf(line).map((id) => lookOf(view, id))
+  const alarm = looks.includes('alarm') || looks.includes('handled')
+  const silent = looks.includes('silent')
+  return (
+    <button
+      type="button"
+      className={`line-panel${alarm ? ' is-alarm' : silent ? ' is-silent' : ''}`}
+      aria-pressed={selected}
+      onClick={onSelect}
+    >
+      <span className="line-name">
+        {alarm && <Mark kind="stopped" />}
+        {silent && !alarm && <Mark kind="signal" />}
+        {t.line(line)}
+      </span>
+      <span className="line-condition">{t.conditions[condition]}</span>
+      <span className="line-rate">
+        <b>{number(rate)}</b> {t.speedOf(RATED_SPEED)}
+      </span>
+      <span className="line-bar" aria-hidden="true">
+        <span style={{ width: `${(rate / RATED_SPEED) * 100}%` }} />
+        <i style={{ left: `${(NORMAL_SPEED / RATED_SPEED) * 100}%` }} />
+      </span>
+    </button>
+  )
+}
+
+/** What is going on, what Line Watch did about it and the one thing to do next. */
 function Guide(props: {
   view: PlantView
   live: Live
   urgent: Incident | undefined
-  assumed: Assumptions
+  tour: Tour
   onReport: (id: number) => void
 }) {
-  const { view, live, urgent, assumed, onReport } = props
-  const { t, name, money, about } = useText()
-  if (urgent) return <Problem incident={urgent} view={view} live={live} />
+  const { view, live, urgent, tour, onReport } = props
+  const text = useText()
+  const { t, name, number, about } = text
+  if (urgent) return <Problem incident={urgent} view={view} live={live} tour={tour} />
 
+  const { decision, policy, maintenance } = view.control
+  const { reason, line } = decision
   // Between breaking something and the alarm there are a few seconds: say what is going on.
   const cause = view.events.findLast((e) => e.type === 'fault' || e.type === 'signal_cut')
   const answered = cause && view.events.some((e) => e.type === 'opened' && e.id > cause.id)
   const brewing = cause !== undefined && !answered
   const last = view.incidents.at(-1)
-  const cost = last && last.kind !== 'signal' ? last.lost * BOTTLE_VALUE : null
-  const help = brewing
-    ? t.watching
-    : last && cost !== null
-      ? cost > 0
-        ? t.saving.after(money(cost), about(cost + savedOn(last.machine, assumed).money))
-        : t.saving.inTime(about(savedOn(last.machine, assumed).money))
-      : t.calmHelp(about(MINUTE_VALUE))
+  const over = last && last.kind !== 'signal' ? last : undefined
+
+  let title = t.calm
+  let help = t.calmHelp
+  if (brewing) [title, help] = [t.suspicious, t.watching]
+  else if ((reason === 'catch_up' || reason === 'restarting') && view.stats.behind > 0) {
+    ;[title, help] = [t.catchingUp(number(view.stats.behind)), explain(decision, text)]
+  } else if (reason === 'reserve') [title, help] = [t.reserving(line!), explain(decision, text)]
+  else if (reason === 'service') [title, help] = [t.servicing(line!), explain(decision, text)]
+  else if (over) {
+    title = policy.autopilot && policy.catchUp ? t.after : t.afterNoCatchUp
+    help = t.afterHelp(about(over.cost), about(over.costWithout))
+  }
+  const quiet = !brewing && reason === 'normal'
   return (
     <section className="guide" aria-live="polite">
-      <h1>{brewing ? t.suspicious : last ? t.after : t.calm}</h1>
+      <h1>{title}</h1>
       <p>{help}</p>
       <div className="actions">
-        {last && !brewing && (
-          <button type="button" className="primary" onClick={() => onReport(last.id)}>
+        {quiet && over && (
+          <button type="button" className="primary" onClick={() => onReport(over.id)}>
             {t.readReport}
           </button>
         )}
-        {!brewing &&
-          SUGGESTIONS.map(({ machine, what }) => (
-            <button key={what} type="button" onClick={() => live.send(breakCommand(machine, what))}>
-              {t.break[what](name(machine))}
+        {quiet && !tour.running && (
+          <>
+            <button type="button" className={over ? '' : 'primary'} onClick={tour.start}>
+              {t.watchDemo}
             </button>
-          ))}
+            {SUGGESTIONS.map(({ machine, what }) => (
+              <button
+                key={what}
+                type="button"
+                onClick={() => live.send(breakCommand(machine, what))}
+              >
+                {t.break[what](name(machine))}
+              </button>
+            ))}
+            {!maintenance && (
+              <button type="button" onClick={() => live.send({ type: 'maintenance', line: 2 })}>
+                {t.planMaintenance(2)}
+              </button>
+            )}
+          </>
+        )}
+        {tour.running && (
+          <button type="button" onClick={tour.stop}>
+            {t.stopDemo}
+          </button>
+        )}
       </div>
     </section>
   )
 }
 
-function Problem({ incident, view, live }: { incident: Incident; view: PlantView; live: Live }) {
-  const { t, name } = useText()
+function Problem(props: { incident: Incident; view: PlantView; live: Live; tour: Tour }) {
+  const { incident, view, live, tour } = props
+  const text = useText()
+  const { t, name } = text
   const { id, status, kind, assignee } = incident
   const others = activeIncidents(view).length - 1
   const operator = view.role === 'operator'
@@ -307,6 +396,14 @@ function Problem({ incident, view, live }: { incident: Incident; view: PlantView
         : status === 'open'
           ? t.next.managerOpen
           : t.next.managerWait
+  const { decision, policy } = view.control
+  const action = !policy.autopilot
+    ? t.unattended
+    : decision.reason !== 'normal'
+      ? explain(decision, text)
+      : kind === 'signal'
+        ? t.blind(lineOf(incident.machine))
+        : null
   return (
     <section
       className={`guide problem ${kind === 'signal' ? 'is-silent' : 'is-alarm'}`}
@@ -316,8 +413,9 @@ function Problem({ incident, view, live }: { incident: Incident; view: PlantView
         <Mark kind={kind} />
         {t.problem[kind](name(incident.machine))}
       </h1>
+      {action && <p className="action">{action}</p>}
       <p>
-        {help}
+        {tour.running ? t.demoNote : help}
         {assignee && ` ${t.assignedTo(assignee)}.`}
         {others > 0 && ` ${t.moreProblems(others).replace(/^./, (c) => c.toUpperCase())}.`}
       </p>
@@ -357,6 +455,11 @@ function Problem({ incident, view, live }: { incident: Incident; view: PlantView
             {t.beOperator}
           </button>
         )}
+        {tour.running && (
+          <button type="button" className="plain" onClick={tour.stop}>
+            {t.stopDemo}
+          </button>
+        )}
       </div>
     </section>
   )
@@ -388,23 +491,30 @@ function Mark({ kind }: { kind: Incident['kind'] }) {
 }
 
 function Totals({ view }: { view: PlantView }) {
-  const { t, number, money } = useText()
-  const { rate, lost } = view.stats
+  const { t, number, about } = useText()
+  const { rates, behind, cost, costWithout } = view.stats
   return (
-    <dl className="totals">
-      <div>
-        <dt>{t.rate}</dt>
-        <dd>{number(rate)}</dd>
-      </div>
-      <div>
-        <dt>{t.lostBottles}</dt>
-        <dd>{number(lost)}</dd>
-      </div>
-      <div>
-        <dt>{t.lostValue}</dt>
-        <dd>{money(lost * BOTTLE_VALUE)}</dd>
-      </div>
-    </dl>
+    <div className="summary">
+      <dl className="totals">
+        <div>
+          <dt>{t.rate}</dt>
+          <dd>
+            {number(rates.reduce((a, b) => a + b, 0))} <small>{t.ofPlan(PLAN)}</small>
+          </dd>
+        </div>
+        <div>
+          <dt>{behind < 0 ? t.ahead : t.behind}</dt>
+          <dd>
+            {number(Math.abs(behind))} <small>{t.bottles}</small>
+          </dd>
+        </div>
+        <div>
+          <dt>{t.savedSoFar}</dt>
+          <dd>{about(Math.max(0, costWithout - cost))}</dd>
+        </div>
+      </dl>
+      <p className="quiet">{t.time}</p>
+    </div>
   )
 }
 
@@ -437,7 +547,7 @@ function MachineColumn(props: {
       <span className="machine-name">
         {(look === 'alarm' || look === 'handled') && <Mark kind="stopped" />}
         {silent && <Mark kind="signal" />}
-        {t.machines[id]}
+        {t.machines[kindOf(id)]}
       </span>
       <span className="machine-state">{state}</span>
       {METRICS.map((metric) => {
@@ -463,14 +573,14 @@ function MachineColumn(props: {
 }
 
 function Detail({ id, view, send }: { id: MachineId; view: PlantView; send: Live['send'] }) {
-  const { t } = useText()
+  const { t, label } = useText()
   const now = serverNow(view)
   const active = activeIncidents(view, id)
   const broken = active.some((i) => i.kind !== 'signal')
   const silent = active.some((i) => i.kind === 'signal')
   return (
     <section className="detail" aria-labelledby="detail-title">
-      <h2 id="detail-title">{t.machines[id]}</h2>
+      <h2 id="detail-title">{label(id)}</h2>
       <div className="charts">
         {METRICS.map((metric) => {
           const limit = view.limits[id][metric]
@@ -490,7 +600,7 @@ function Detail({ id, view, send }: { id: MachineId; view: PlantView; send: Live
                 machine={id}
                 metric={metric}
                 limit={limit}
-                from={now - 180_000}
+                from={now - HISTORY * 1000}
                 to={now}
                 live
               />
@@ -537,7 +647,7 @@ function Incidents(props: {
   onSelect: (id: MachineId) => void
 }) {
   const { view, onReport, onSelect } = props
-  const { t } = useText()
+  const { t, label } = useText()
   return (
     <section aria-labelledby="incidents-title">
       <h2 id="incidents-title">{t.incidents}</h2>
@@ -547,7 +657,7 @@ function Incidents(props: {
           <li key={i.id} className={i.status === 'resolved' ? 'is-done' : ''}>
             {i.status !== 'resolved' && <Mark kind={i.kind} />}
             <span>
-              <strong>{t.machines[i.machine]}</strong>, {t.kinds[i.kind]}
+              <strong>{label(i.machine)}</strong>, {t.kinds[i.kind]}
             </span>
             <span className="quiet">{i.signedOffAt ? t.signedOff : t.status[i.status]}</span>
             {i.status === 'resolved' ? (

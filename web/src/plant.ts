@@ -1,9 +1,14 @@
 import {
   HISTORY,
+  LINES,
   MACHINE_IDS,
+  lineOf,
+  type Control,
   type Incident,
   type Limits,
+  type Line,
   type MachineId,
+  type Output,
   type PlantEvent,
   type Reading,
   type Role,
@@ -22,6 +27,8 @@ export interface PlantView {
   events: PlantEvent[]
   limits: Record<MachineId, Limits>
   stats: Stats
+  control: Control
+  output: Output[]
   viewers: number
 }
 
@@ -34,11 +41,23 @@ const byMachine = (readings: Reading[]) =>
 
 export function apply(view: PlantView | null, message: Change, localNow: number): PlantView | null {
   const clockOffset = message.now - localNow
-  const { stats, viewers } = message
+  const { stats, control, viewers } = message
   if (message.type === 'snapshot') {
     const { role, incidents, events, limits } = message
     const readings = byMachine(message.readings)
-    return { role, clockOffset, readings, incidents, events, limits, stats, viewers }
+    const { output } = message
+    return {
+      role,
+      clockOffset,
+      readings,
+      incidents,
+      events,
+      limits,
+      stats,
+      control,
+      output,
+      viewers,
+    }
   }
   if (!view) return null
   const readings = { ...view.readings }
@@ -62,6 +81,8 @@ export function apply(view: PlantView | null, message: Change, localNow: number)
     events: message.events.length ? [...view.events, ...message.events].slice(-100) : view.events,
     limits: message.limits ?? view.limits,
     stats,
+    control,
+    output: [...view.output, ...message.output].slice(-HISTORY),
     viewers,
   }
 }
@@ -86,5 +107,13 @@ export function lookOf(view: PlantView, machine: MachineId): Look {
   if (active.some((i) => i.kind === 'signal')) return 'silent'
   if (alarm) return alarm.status === 'open' ? 'alarm' : 'handled'
   const state = view.readings[machine].at(-1)?.state
-  return state === 'blocked' || state === 'starved' ? 'waiting' : 'ok'
+  return state === undefined || state === 'running' ? 'ok' : 'waiting'
+}
+
+/** The line whose repair is the question right now, if any. */
+export function lineInTrouble(view: PlantView): Line | null {
+  const urgent = activeIncidents(view).find((i) => i.kind !== 'signal' && i.status !== 'repairing')
+  if (urgent) return lineOf(urgent.machine)
+  const i = view.control.conditions.indexOf('stopped')
+  return i < 0 ? null : LINES[i]!
 }

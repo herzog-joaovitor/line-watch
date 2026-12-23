@@ -1,10 +1,4 @@
-import {
-  BOTTLE_VALUE,
-  GATEWAY_KEEPS,
-  TICK_MS,
-  type Incident,
-  type PlantEvent,
-} from '../../shared/protocol.ts'
+import { GATEWAY_KEEPS, TICK_MS, type Incident, type PlantEvent } from '../../shared/protocol.ts'
 import type { Text } from './i18n.tsx'
 
 // The incident report. Plain code on recorded data, so it can't state something that didn't happen.
@@ -54,20 +48,17 @@ export function writeReport(incident: Incident, events: PlantEvent[], text: Text
     if (total > GATEWAY_KEEPS * TICK_MS) {
       sentences.push(
         english
-          ? 'It only keeps the last ten minutes, so earlier ones may be missing.'
-          : 'Ela só guarda os últimos dez minutos, então podem faltar leituras anteriores.',
+          ? 'It only keeps the last 600 readings, so earlier ones may be missing.'
+          : 'Ela só guarda as últimas 600 leituras, então podem faltar anteriores.',
       )
     }
   }
-  const cost = money(incident.lost * BOTTLE_VALUE)
-  if (incident.lost > 0) {
+  if (kind !== 'signal') {
     sentences.push(
       english
-        ? `The line lost ${number(incident.lost)} bottles in that time, worth ${cost}.`
-        : `A linha perdeu ${number(incident.lost)} garrafas nesse tempo, no valor de ${cost}.`,
+        ? `It cost ${money(incident.cost)}. Without moving the work to the other lines, it would have cost ${money(incident.costWithout)}.`
+        : `Custou ${money(incident.cost)}. Sem passar o trabalho para as outras linhas, teria custado ${money(incident.costWithout)}.`,
     )
-  } else {
-    sentences.push(english ? 'No production was lost.' : 'Nenhuma produção foi perdida.')
   }
 
   // What the visitor did to cause it, if the log still has it.
@@ -82,6 +73,11 @@ export function writeReport(incident: Incident, events: PlantEvent[], text: Text
     detectedIn: openedAt - startedAt,
     answeredIn: acknowledgedAt === null ? null : acknowledgedAt - openedAt,
     total,
-    events: events.filter((e) => e === cause || ('incident' in e && e.incident === incident.id)),
+    events: events.filter(
+      (e) =>
+        e === cause ||
+        ('incident' in e && e.incident === incident.id) ||
+        (e.type === 'decision' && kind !== 'signal' && e.at >= startedAt && e.at <= end),
+    ),
   }
 }

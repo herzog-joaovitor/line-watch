@@ -2,11 +2,19 @@ import { Canvas, extend, useFrame, useThree, type ThreeElement } from '@react-th
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { MACHINE_IDS, TARGET_RATE, type MachineId } from '../../shared/protocol.ts'
+import {
+  LINES,
+  NORMAL_SPEED,
+  kindOf,
+  machinesOf,
+  type Kind,
+  type Line,
+  type MachineId,
+} from '../../shared/protocol.ts'
 import { lookOf, type Look, type PlantView } from './plant.ts'
 
-// The line in 3D, drawn only from what the monitoring knows. The camera has no perspective and
-// shows exactly 20 units across, so each machine stands right above its column of readings.
+// The three lines in 3D, drawn only from what the monitoring knows. The camera has no perspective and
+// the lines stand exactly one row apart on screen, so each one sits beside its own status.
 
 extend({ RoundedBoxGeometry })
 declare module '@react-three/fiber' {
@@ -16,6 +24,10 @@ declare module '@react-three/fiber' {
 }
 
 const WIDTH = 20
+const ROW = 4.4 // height of a line on screen, in the same units. styles.css uses the same ratio.
+const TILT = { up: 7.25, back: 16 }
+const LINE_GAP = (ROW * Math.hypot(TILT.up, TILT.back)) / TILT.up
+const zOf = (line: Line) => (line - 2) * LINE_GAP
 const SPACING = 4
 const xOf = (index: number) => (index - 2) * SPACING
 const BELT_Y = 1.1
@@ -37,6 +49,7 @@ const calmMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 interface Status {
   look: Look
   stopped: boolean
+  moving: boolean
   shake: number
 }
 
@@ -44,7 +57,8 @@ function statusOf(view: PlantView, id: MachineId): Status {
   const last = view.readings[id].at(-1)
   return {
     look: lookOf(view, id),
-    stopped: last?.state === 'stopped',
+    stopped: last?.state === 'stopped' || last?.state === 'service',
+    moving: last?.state === 'running',
     shake: Math.max(0, (last?.vibration ?? 0) - 3.2),
   }
 }
@@ -85,8 +99,8 @@ function Panel({ x, body, trim }: { x: number; body: Body; trim: Body }) {
 }
 
 /** Each machine is a frame over the belt, so the bottles stay visible in front of its back wall. */
-function Shape({ id, body, trim }: { id: MachineId; body: Body; trim: Body }) {
-  switch (id) {
+function Shape({ kind, body, trim }: { kind: Kind; body: Body; trim: Body }) {
+  switch (kind) {
     case 'filler':
       return (
         <>
@@ -173,14 +187,14 @@ function Machine(props: { id: MachineId; index: number; status: Status; onSelect
     body.emissive.copy(ALARM).multiplyScalar(pulse)
     body.transparent = look === 'silent'
     body.opacity = THREE.MathUtils.lerp(body.opacity, look === 'silent' ? 0.45 : 1, 0.1)
-    const shake = still || status.stopped ? 0 : Math.min(status.shake, 6) * 0.012
+    const shake = still || !status.moving ? 0 : Math.min(status.shake, 6) * 0.012
     group.current?.position.set(xOf(index) + Math.sin(clock.elapsedTime * 70) * shake, 0, 0)
   })
 
   return (
     <>
       <group ref={group} position={[xOf(index), 0, 0]}>
-        <Shape id={id} body={body} trim={trim} />
+        <Shape kind={kindOf(id)} body={body} trim={trim} />
         <Panel x={1.35} body={body} trim={trim} />
       </group>
       <mesh
@@ -197,7 +211,8 @@ function Machine(props: { id: MachineId; index: number; status: Status; onSelect
 }
 
 /** Bottles queue behind a stopped machine and run out after it, like on a real belt. */
-function Belt({ statuses, rate }: { statuses: Status[]; rate: number }) {
+function Belt(props: { statuses: Status[]; speed: number; feeding: boolean }) {
+  const { statuses, speed, feeding } = props
   const glass = useRef<THREE.InstancedMesh>(null)
   const caps = useRef<THREE.InstancedMesh>(null)
   const crates = useRef<THREE.InstancedMesh>(null)
@@ -212,10 +227,11 @@ function Belt({ statuses, rate }: { statuses: Status[]; rate: number }) {
   useFrame((_, rawDelta) => {
     const delta = Math.min(rawDelta, 0.05)
     const s = state.current
-    const slow = rate > 0 ? rate / TARGET_RATE : 1
+    const pace =
+      (speed || (statuses.some((status) => status.stopped) ? NORMAL_SPEED : 0)) / NORMAL_SPEED
     let ahead = Number.POSITIVE_INFINITY
     s.bottles = s.bottles.flatMap((x) => {
-      let next = Math.min(x + SPEED * slow * delta, ahead - BOTTLE_GAP)
+      let next = Math.min(x + SPEED * pace * delta, ahead - BOTTLE_GAP)
       statuses.forEach((status, i) => {
         const gate = xOf(i) - 0.05
         if (status.stopped && x <= gate && next > gate) next = gate
@@ -228,7 +244,7 @@ function Belt({ statuses, rate }: { statuses: Status[]; rate: number }) {
       ahead = next
       return [next]
     })
-    if ((s.bottles.at(-1) ?? 0) > BELT_START + 0.6 && s.bottles.length < BOTTLES) {
+    if (feeding && (s.bottles.at(-1) ?? 0) > BELT_START + 0.6 && s.bottles.length < BOTTLES) {
       s.bottles.push(BELT_START)
     }
     s.crates = s.crates.map((x) => x + SPEED * 0.8 * delta).filter((x) => x < 11)
@@ -309,8 +325,8 @@ function Camera() {
   useEffect(() => {
     const ortho = camera as THREE.OrthographicCamera
     ortho.zoom = size.width / WIDTH
-    ortho.position.set(0, 9, 16)
-    ortho.lookAt(0, 1.75, 0)
+    ortho.position.set(0, 2.25 + TILT.up * 2.5, TILT.back * 2.5)
+    ortho.lookAt(0, 2.25, 0)
     ortho.updateProjectionMatrix()
   }, [camera, size.width])
   return null
@@ -318,36 +334,53 @@ function Camera() {
 
 export default function Scene(props: { view: PlantView; onSelect: (id: MachineId) => void }) {
   const { view, onSelect } = props
-  const statuses = MACHINE_IDS.map((id) => statusOf(view, id))
   return (
     <Canvas
       orthographic
       shadows="percentage"
       dpr={[1, 2]}
-      camera={{ near: 0.1, far: 60 }}
+      camera={{ near: 0.1, far: 100 }}
       aria-hidden="true"
     >
       <Camera />
       <color attach="background" args={[FLOOR]} />
       <hemisphereLight args={['#ffffff', '#9aa5a5', 1.7]} />
       <directionalLight
-        position={[-6, 12, 9]}
+        position={[-12, 24, 18]}
         intensity={2.1}
         castShadow
-        shadow-mapSize={[2048, 1024]}
-        shadow-camera-left={-13}
-        shadow-camera-right={13}
-        shadow-camera-top={9}
-        shadow-camera-bottom={-6}
+        shadow-mapSize={[2048, 2048]}
+        shadow-camera-left={-18}
+        shadow-camera-right={18}
+        shadow-camera-top={16}
+        shadow-camera-bottom={-16}
       />
       <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[60, 40]} />
+        <planeGeometry args={[60, 80]} />
         <shadowMaterial opacity={0.16} />
       </mesh>
-      <Belt statuses={statuses} rate={view.stats.rate} />
-      {MACHINE_IDS.map((id, i) => (
-        <Machine key={id} id={id} index={i} status={statuses[i]!} onSelect={() => onSelect(id)} />
-      ))}
+      {LINES.map((line) => {
+        const statuses = machinesOf(line).map((id) => statusOf(view, id))
+        const { conditions, decision } = view.control
+        return (
+          <group key={line} position={[0, 0, zOf(line)]}>
+            <Belt
+              statuses={statuses}
+              speed={view.stats.rates[line - 1]!}
+              feeding={decision.speeds[line - 1]! > 0 && conditions[line - 1] !== 'draining'}
+            />
+            {machinesOf(line).map((id, i) => (
+              <Machine
+                key={id}
+                id={id}
+                index={i}
+                status={statuses[i]!}
+                onSelect={() => onSelect(id)}
+              />
+            ))}
+          </group>
+        )
+      })}
     </Canvas>
   )
 }

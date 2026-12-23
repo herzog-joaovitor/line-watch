@@ -194,7 +194,7 @@ button.plain {
   justify-content: space-between;
   align-items: flex-start;
   gap: 24px 48px;
-  min-height: 200px;
+  min-height: 232px;
   padding: 20px clamp(16px, 3vw, 40px) 8px;
 }
 .guide {
@@ -227,6 +227,15 @@ button.plain {
 .mark.is-silent {
   color: var(--silent);
 }
+.summary {
+  display: grid;
+  flex: none;
+  gap: 8px;
+  max-width: 460px;
+}
+.action {
+  font-weight: 600;
+}
 .totals {
   display: flex;
   gap: 28px;
@@ -243,13 +252,7 @@ button.plain {
   white-space: nowrap;
 }
 
-.scene {
-  height: 25.5vw;
-  max-height: 520px;
-  overflow: hidden;
-}
-
-/* Five equal columns across the full width, each right under its machine in the 3D view. */
+/* The five machines of the chosen line, in the order the bottles pass them. */
 .machines {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -339,82 +342,248 @@ button.plain {
   stroke: var(--alarm);
 }
 
-/* The search somebody would do without monitoring, on the same five columns as the machines. */
-.savings {
-  padding-top: 24px;
-  border-bottom: 1px solid var(--line);
-}
-.savings header,
-.savings-result {
-  padding-inline: clamp(16px, 3vw, 40px);
-}
-.savings header p {
-  max-width: 80ch;
-  margin-top: 4px;
-}
-.search {
+/* Three rows. The scene is 20 units wide and each line 4.4 tall, so each status sits by its line. */
+.floor {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  margin-top: 16px;
+  grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr);
+  border-block: 1px solid var(--line);
 }
-.search li {
+.scene {
+  aspect-ratio: 20 / 13.2;
+  overflow: hidden;
+}
+.lines {
   display: grid;
-  align-content: start;
-  padding: 10px clamp(10px, 1.6vw, 24px) 0;
-  border-top: 4px solid var(--steel);
+  grid-template-rows: repeat(3, 1fr);
+  background: var(--panel);
 }
-.search li.is-skipped {
-  border-color: transparent;
+.line-panel {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 16px;
+  align-content: center;
+  padding: 10px clamp(16px, 2vw, 32px);
+  border: 0;
+  border-left: 5px solid transparent;
+  border-radius: 0;
+  text-align: left;
 }
-.search li.is-current {
-  border-color: var(--ink);
+.line-panel + .line-panel {
+  border-top: 1px solid var(--line);
+}
+.line-panel:active:not(:disabled) {
+  transform: none;
+}
+.line-panel:focus-visible {
+  outline-offset: -4px;
+}
+.line-panel[aria-pressed='true'] {
+  border-left-color: var(--ink);
   background: var(--raised);
-  padding-bottom: 10px;
 }
-.savings-result {
+.line-panel.is-alarm {
+  border-left-color: var(--alarm);
+  background: var(--alarm-wash);
+}
+.line-panel.is-silent {
+  border-left-color: var(--silent);
+  background: var(--silent-wash);
+}
+.line-name {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 24px 56px;
-  padding-block: 24px 28px;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.35rem;
+  font-weight: 600;
 }
-.savings dl {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px 40px;
+.line-condition {
+  grid-column: 1 / -1;
+  grid-row: 2;
 }
-.savings dt {
-  color: var(--steel);
+.line-rate {
+  color: var(--ink);
 }
-.savings dd {
+.line-rate b {
   font-size: 1.7rem;
-  font-weight: 500;
-  line-height: 1.2;
+  font-weight: 600;
 }
-.savings .is-saved dd:not(.sum) {
+/* Filled up to the current speed. The mark shows the normal one. */
+.line-bar {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 10px;
+  margin-top: 8px;
+  background: #c3caca;
+}
+.line-bar span {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+  transition: width 0.6s;
+}
+.line-bar i {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  background: var(--steel);
+}
+
+.value {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 24px 56px;
+  padding: 28px clamp(16px, 3vw, 40px);
+}
+.value-text {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+.value dl {
+  display: grid;
+}
+.value dl > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  padding: 4px 0;
+  font-size: 1.1rem;
+}
+.value dd {
+  font-size: 1.35rem;
+  font-weight: 500;
+}
+.value .is-saved {
+  border-top: 2px solid var(--ink);
+  font-weight: 600;
+}
+.value .is-saved dd {
   font-size: 2.6rem;
   font-weight: 600;
-  line-height: 1.1;
+  line-height: 1.2;
 }
-.savings dd.sum {
+.chart.output svg {
+  height: 190px;
+}
+.chart.output figcaption {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 4px 24px;
+}
+.key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.key::before {
+  width: 22px;
+  border-top: 3px solid var(--ink);
+  content: '';
+}
+.key.is-twin::before {
+  border-top: 3px dashed var(--steel);
+}
+.output .twin {
+  fill: none;
+  stroke: var(--steel);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+}
+.output .gap {
+  fill: var(--ink);
+  opacity: 0.12;
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 32px 56px;
+  padding: 28px clamp(16px, 3vw, 40px);
+  border-top: 1px solid var(--line);
+}
+.options,
+.rules {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+.choices small,
+.totals small {
+  display: block;
+  color: var(--steel);
   font-size: 1rem;
   font-weight: 400;
 }
-.assumptions {
-  display: grid;
-  gap: 8px;
-  width: min(420px, 100%);
+.options li {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
 }
-.assumptions label {
+.options li:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.options li.is-best {
+  background: var(--raised);
+  box-shadow: inset 5px 0 var(--ink);
+  padding-left: 20px;
+}
+.options strong,
+.rules strong {
+  font-weight: 600;
+}
+.option-cost {
+  flex: none;
+  text-align: right;
+}
+.option-cost b {
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+.rules label {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: auto 1fr;
   gap: 12px;
-  align-items: center;
 }
-.assumptions input {
-  width: 100%;
-  min-height: 28px;
+.rules input {
+  width: 20px;
+  height: 20px;
+  margin: 3px 0 0;
   accent-color: var(--ink);
+}
+.rule-speed {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.rule-speed > span:first-child {
+  flex: 1 1 220px;
+}
+
+.how {
+  padding: 28px clamp(16px, 3vw, 40px);
+  border-top: 1px solid var(--line);
+}
+.how ol {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px 40px;
+  margin-top: 14px;
+  counter-reset: step;
+}
+.how li {
+  counter-increment: step;
+}
+.how h3::before {
+  content: counter(step) '. ';
+}
+.machines-title {
+  padding: 24px clamp(16px, 3vw, 40px) 12px;
+  border-top: 1px solid var(--line);
 }
 
 .lower {
@@ -595,11 +764,6 @@ button.plain {
 .report .dot {
   stroke: var(--raised);
 }
-
-.report-saving {
-  display: grid;
-  gap: 4px;
-}
 .report footer {
   display: grid;
   gap: 14px;
@@ -617,6 +781,17 @@ button.plain {
 @media (max-width: 900px) {
   .lead {
     flex-direction: column;
+  }
+  .floor,
+  .value,
+  .choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lines {
+    grid-template-rows: none;
+  }
+  .how ol {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 700px) {
@@ -639,9 +814,6 @@ button.plain {
   .viewers {
     order: 1;
     width: 100%;
-  }
-  .scene {
-    height: 27vw;
   }
   .machines {
     grid-template-columns: minmax(0, 1fr);
@@ -684,19 +856,6 @@ button.plain {
   .spark {
     display: none;
   }
-  .search {
-    display: flex;
-    flex-direction: column-reverse;
-    gap: 8px;
-  }
-  .search li {
-    padding: 4px 16px;
-    border-top: 0;
-    border-left: 4px solid var(--steel);
-  }
-  .search li.is-skipped {
-    display: none;
-  }
   .charts {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -726,6 +885,15 @@ button.plain {
   }
   .guide .actions {
     width: 100%;
+  }
+  .how ol {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .options li {
+    gap: 12px;
+  }
+  .option-cost {
+    flex: 0 1 9.5em;
   }
 }
 @media print {

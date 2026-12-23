@@ -1,20 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import {
+  MACHINE_IDS,
   SPECS,
+  kindOf,
+  type Control,
   type Incident,
   type PlantEvent,
   type Reading,
   type ServerMessage,
 } from '../../shared/protocol.ts'
+import { DEFAULT_POLICY } from '../../shared/plan.ts'
 import { stretches } from './Chart.tsx'
-import { WORDS, describe as describeEvent, makeText } from './i18n.tsx'
+import { WORDS, describe as describeEvent, explain, makeText } from './i18n.tsx'
 import { backoff } from './live.ts'
 import { apply, lookOf, mostUrgent, type PlantView } from './plant.ts'
 import { writeReport } from './report.ts'
-import { ASSUMED, savedOn, savedPerYear, searchPath } from './savings.ts'
 
 const reading = (seq: number, over: Partial<Reading> = {}): Reading => ({
-  machine: 'filler',
+  machine: '1-filler',
   seq,
   at: seq * 1000,
   temperature: 38,
@@ -26,7 +29,7 @@ const reading = (seq: number, over: Partial<Reading> = {}): Reading => ({
 
 const incident = (over: Partial<Incident> = {}): Incident => ({
   id: 1,
-  machine: 'filler',
+  machine: '1-filler',
   kind: 'temperature',
   status: 'open',
   startedAt: 10_000,
@@ -38,14 +41,21 @@ const incident = (over: Partial<Incident> = {}): Incident => ({
   assignee: null,
   peak: 69,
   limit: 55,
-  lost: 0,
+  cost: 0,
+  costWithout: 0,
   recovered: 0,
   ...over,
 })
 
-const stats = { rate: 40, produced: 0, lost: 0 }
+const stats = { rates: [40, 40, 40], behind: 0, scrapped: 0, cost: 0, costWithout: 0 }
+const control: Control = {
+  policy: DEFAULT_POLICY,
+  conditions: ['ok', 'ok', 'ok'],
+  decision: { reason: 'normal', line: null, speeds: [40, 40, 40] },
+  maintenance: null,
+}
 const limits = Object.fromEntries(
-  Object.entries(SPECS).map(([id, s]) => [id, s.limits]),
+  MACHINE_IDS.map((id) => [id, SPECS[kindOf(id)].limits]),
 ) as PlantView['limits']
 const snapshot = (over: object = {}): ServerMessage & { type: 'snapshot' } => ({
   type: 'snapshot',
@@ -56,6 +66,8 @@ const snapshot = (over: object = {}): ServerMessage & { type: 'snapshot' } => ({
   events: [],
   limits,
   stats,
+  control,
+  output: [],
   viewers: 1,
   ...over,
 })
@@ -66,6 +78,8 @@ const update = (over: object = {}): ServerMessage & { type: 'update' } => ({
   incidents: [],
   events: [],
   stats,
+  control,
+  output: [],
   viewers: 1,
   ...over,
 })
@@ -78,11 +92,11 @@ describe('the view of the factory', () => {
       view,
       update({
         readings: [reading(3)],
-        incidents: [incident({ status: 'acknowledged' }), incident({ id: 2, machine: 'packer' })],
+        incidents: [incident({ status: 'acknowledged' }), incident({ id: 2, machine: '1-packer' })],
       }),
       5000,
     )!
-    expect(view.readings.filler.map((r) => r.seq)).toEqual([1, 2, 3])
+    expect(view.readings['1-filler'].map((r) => r.seq)).toEqual([1, 2, 3])
     expect(view.incidents.map((i) => [i.id, i.status])).toEqual([
       [1, 'acknowledged'],
       [2, 'open'],
@@ -110,9 +124,9 @@ describe('the view of the factory', () => {
   })
 
   it('only colours machines that have a problem of their own', () => {
-    const waiting = reading(3, { machine: 'packer', state: 'starved' })
+    const waiting = reading(3, { machine: '1-packer', state: 'starved' })
     const view = apply(null, snapshot({ readings: [waiting], incidents: [incident()] }), 0)!
-    expect([lookOf(view, 'filler'), lookOf(view, 'packer'), lookOf(view, 'capper')]).toEqual([
+    expect([lookOf(view, '1-filler'), lookOf(view, '1-packer'), lookOf(view, '1-capper')]).toEqual([
       'alarm',
       'waiting',
       'ok',
@@ -138,40 +152,41 @@ describe('the incident report', () => {
     status: 'resolved',
     acknowledgedAt: 15_000,
     resolvedAt: 31_000,
-    lost: 5,
+    cost: 12,
+    costWithout: 1920,
   })
   const events: PlantEvent[] = [
-    { id: 1, at: 1000, actor: 'visitor', type: 'fault', machine: 'packer', fault: 'jam' },
-    { id: 2, at: 8000, actor: 'visitor', type: 'fault', machine: 'filler', fault: 'overheat' },
+    { id: 1, at: 1000, actor: 'visitor', type: 'fault', machine: '1-packer', fault: 'jam' },
+    { id: 2, at: 8000, actor: 'visitor', type: 'fault', machine: '1-filler', fault: 'overheat' },
     {
       id: 3,
       at: 12_000,
       actor: 'system',
       type: 'opened',
-      machine: 'filler',
+      machine: '1-filler',
       kind: 'temperature',
       incident: 1,
     },
-    { id: 4, at: 40_000, actor: 'visitor', type: 'fault', machine: 'filler', fault: 'jam' },
+    { id: 4, at: 40_000, actor: 'visitor', type: 'fault', machine: '1-filler', fault: 'jam' },
   ]
 
   it('states what was measured and what caused it', () => {
     const report = writeReport(done, events, makeText('en'))
     expect(report.summary).toBe(
-      'The filler overheated. It reached 69 °C, over its limit of 55 °C. ' +
-        'It took 21 s from the first sign to normal. ' +
-        'The line lost 5 bottles in that time, worth R$12.00.',
+      'The line 1 filler overheated. It reached 69 °C, over its limit of 55 °C. ' +
+        'It took 21 min from the first sign to normal. ' +
+        'It cost R$12.00. Without moving the work to the other lines, it would have cost R$1,920.00.',
     )
     expect(report).toMatchObject({ detectedIn: 2000, answeredIn: 3000, total: 21_000 })
     expect(report.events.map((e) => e.id)).toEqual([2, 3])
   })
 
   it('counts recovered readings after a lost signal, in Portuguese too', () => {
-    const lost = { ...done, kind: 'signal' as const, peak: null, limit: null, lost: 0 }
+    const lost = { ...done, kind: 'signal' as const, peak: null, limit: null }
     const { summary } = writeReport({ ...lost, recovered: 18 }, [], makeText('pt'))
-    expect(summary).toContain('A enchedora ficou sem sinal.')
+    expect(summary).toContain('A enchedora da linha 1 ficou sem sinal.')
     expect(summary).toContain('e 18 leituras que faltavam foram recuperadas')
-    expect(summary).toContain('Nenhuma produção foi perdida.')
+    expect(summary).not.toContain('Custou')
   })
 
   it("doesn't claim every reading came back after an outage longer than a machine can keep", () => {
@@ -182,18 +197,14 @@ describe('the incident report', () => {
   })
 })
 
-describe('what finding the cause at once saves', () => {
-  it('searches back from the end of the line to the broken machine', () => {
-    expect(searchPath('pasteurizer')).toEqual(['packer', 'labeler', 'pasteurizer'])
-    expect(searchPath('packer')).toEqual(['packer'])
-  })
-
-  it('is the time of that search at the value of the stopped line', () => {
-    expect(savedOn('pasteurizer', ASSUMED)).toEqual({ checks: 3, minutes: 6, money: 576 })
-    expect(savedOn('filler', { ...ASSUMED, minutesPerCheck: 1 }).money).toBe(480)
-    // Three checks on average, 2 min each, 4 stops a month.
-    expect(savedPerYear(ASSUMED)).toBe(3 * 2 * 96 * 4 * 12)
-  })
+it('explains a decision and says whether it is enough', () => {
+  const en = makeText('en')
+  expect(explain({ reason: 'hot', line: 1, speeds: [24, 48, 48] }, en)).toBe(
+    'Line 1 runs hot, so it was slowed before it shuts itself off. The lines now run at 24, 48 and 48, enough for the whole plan.',
+  )
+  expect(explain({ reason: 'stopped', line: 2, speeds: [48, 0, 48] }, makeText('pt'))).toContain(
+    '48, 0 e 48, 96 das 120 garrafas planejadas por minuto.',
+  )
 })
 
 it('says everything in both languages', () => {
@@ -207,12 +218,12 @@ it('says everything in both languages', () => {
     at: 0,
     actor: 'manager',
     type: 'limit',
-    machine: 'filler',
+    machine: '1-filler',
     metric: 'vibration',
     from: 4.5,
     to: 5,
   }
   expect(describeEvent(event, makeText('pt'))).toBe(
-    'Enchedora, limite de vibração: de 4,5 para 5,0 mm/s.',
+    'Enchedora da linha 1, limite de vibração: de 4,5 para 5,0 mm/s.',
   )
 })

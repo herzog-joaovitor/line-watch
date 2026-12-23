@@ -31,6 +31,18 @@ which the tunnel uses.
 The script makes up a database password, asks for the tunnel token, saves both in `deploy/.env` (which only
 your user can read) and starts everything. Running it again is safe: it only asks for what is missing.
 
+## Updating by itself
+
+Run this once on the server, and every commit on `main` goes live by itself a few minutes after its tests
+pass on GitHub:
+
+```bash
+./line-watch/deploy/auto-update.sh --install
+```
+
+It adds a line to your crontab that checks every two minutes. A commit whose tests fail is never put
+online. To stop it, remove that line with `crontab -e`.
+
 ## Operating it
 
 Run these in `deploy/`:
@@ -39,12 +51,13 @@ Run these in `deploy/`:
 | ------------------------------ | ------------------------------------------ |
 | See what is running            | `docker compose ps`                        |
 | Follow the logs                | `docker compose logs -f app tunnel`        |
-| Update                         | `git pull && docker compose up -d --build` |
+| Update by hand                 | `git pull && docker compose up -d --build` |
 | Stop it                        | `docker compose stop`                      |
 | Remove it and **all its data** | `docker compose down --volumes`            |
 
 - After a crash or a server restart, everything starts again by itself. Browsers reconnect, and each
   factory carries on where it stopped.
+- An update to a version that stores factories differently gives visitors a new factory.
 - There is nothing to back up. Factories are deleted a day after their last visit.
 
 ## Settings
