@@ -1,0 +1,25 @@
+# The whole app on http://localhost:8080: docker compose up --build
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: line_watch
+      POSTGRES_PASSWORD: line_watch
+      POSTGRES_DB: line_watch
+    volumes: [db:/var/lib/postgresql]
+    healthcheck:
+      test: pg_isready -U line_watch
+      interval: 2s
+      retries: 15
+
+  app:
+    build: .
+    init: true
+    environment:
+      DATABASE_URL: postgres://line_watch:line_watch@db:5432/line_watch
+    ports: ['127.0.0.1:8080:8080']
+    depends_on:
+      db: { condition: service_healthy }
+
+volumes:
+  db:

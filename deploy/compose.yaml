@@ -1,0 +1,44 @@
+# Self-contained: it opens no ports and shares nothing with whatever else the server runs.
+# See README.md here.
+name: line-watch
+
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: line_watch
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+      POSTGRES_DB: line_watch
+    volumes: [db:/var/lib/postgresql]
+    mem_limit: 512m
+    healthcheck:
+      test: pg_isready -U line_watch
+      interval: 5s
+      retries: 15
+
+  app:
+    build: ..
+    image: line-watch
+    init: true
+    restart: unless-stopped
+    mem_limit: 512m
+    stop_grace_period: 20s # it saves every open factory before it stops
+    environment:
+      DATABASE_URL: postgres://line_watch:${DB_PASSWORD}@db:5432/line_watch
+      MAX_PLANTS: 100
+      ADDRESS_HEADER: cf-connecting-ip # every request comes through the tunnel
+    depends_on:
+      db: { condition: service_healthy }
+
+  # Connects out to Cloudflare, which is how visitors reach the app.
+  tunnel:
+    image: cloudflare/cloudflared:2026.12.2
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN}
+    depends_on: [app]
+
+volumes:
+  db:

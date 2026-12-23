@@ -1,0 +1,55 @@
+{
+  "name": "line-watch",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A live control room for a simulated bottling line that visitors can break and repair.",
+  "license": "MIT",
+  "author": "João Vitor Herzog",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.ts",
+    "start": "node server/src/main.ts",
+    "build": "vite build web",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "oxlint",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "load": "node scripts/load.ts"
+  },
+  "dependencies": {
+    "@fastify/rate-limit": "^11.3.1",
+    "@fastify/static": "^11.0.0",
+    "@fastify/websocket": "^11.3.8",
+    "fastify": "^5.12.10",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@fontsource/barlow-semi-condensed": "^5.3.1",
+    "@playwright/test": "^1.66.1",
+    "@react-three/fiber": "^9.8.2",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
+    "@types/ws": "^8.18.2",
+    "@vitejs/plugin-react": "^6.4.0",
+    "embedded-postgres": "^19.0.0-beta.20",
+    "oxlint": "^1.99.0",
+    "prettier": "^3.10.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.188.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2",
+    "ws": "^8.23.4"
+  }
+}
