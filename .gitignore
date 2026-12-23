@@ -6,4 +6,3 @@ test-results/
 playwright-report/
 deploy/.deployed
 deploy/.auto-update.lock
-deploy/auto-update.log

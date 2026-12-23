@@ -40,8 +40,9 @@ pass on GitHub:
 ./line-watch/deploy/auto-update.sh --install
 ```
 
-It adds a line to your crontab that checks every two minutes. A commit whose tests fail is never put
-online. To stop it, remove that line with `crontab -e`.
+It adds a systemd timer that checks every two minutes, so it asks for `sudo`. A commit whose tests fail is
+never put online. `journalctl -u line-watch-update` shows what it did, and
+`sudo systemctl disable --now line-watch-update.timer` stops it.
 
 ## Operating it
 
