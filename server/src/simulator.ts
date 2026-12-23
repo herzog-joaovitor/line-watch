@@ -1,4 +1,5 @@
 import {
+  GATEWAY_KEEPS,
   MACHINE_IDS,
   SPECS,
   TARGET_RATE,
@@ -14,7 +15,6 @@ import {
 const TRIP_ABOVE_LIMIT = 14 // °C over the default limit: the machine shuts itself down
 const TRIP_VIBRATION = 11
 const HOP_SECONDS = 2 // how long the belt between two machines hides a neighbour's stop
-const BUFFER_LIMIT = 600 // readings a gateway keeps while offline (10 minutes)
 const RESEND = 3 // on reconnecting, a gateway repeats its last few readings to be safe
 
 export interface MachineSim {
@@ -97,7 +97,7 @@ export class Simulator {
         this.state.lost += (TARGET_RATE - rate) / 60
       }
       m.buffer.push(reading)
-      if (m.buffer.length > BUFFER_LIMIT) m.buffer.shift()
+      if (m.buffer.length > GATEWAY_KEEPS) m.buffer.shift()
       if (m.online) {
         arrived.push(...m.buffer)
         m.sent = [...m.sent, ...m.buffer].slice(-RESEND)

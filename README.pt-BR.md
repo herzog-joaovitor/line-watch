@@ -4,17 +4,34 @@
 
 **[Testar a demonstração](https://linewatch.joaovitor-herzog.com)** · [Read in English](README.md)
 
-Uma sala de controle ao vivo de uma pequena linha de envase, feita para você quebrar. Superaqueça uma
-máquina, trave outra ou corte o sinal. O alarme toca, você conserta, e no fim há um relatório do
-incidente.
+Quando uma máquina de uma linha de produção falha, a linha inteira para e perde dinheiro até alguém
+descobrir qual consertar. **O Line Watch aponta essa máquina em segundos, então ninguém precisa procurar.**
+
+É uma sala de controle ao vivo de uma pequena linha de envase simulada, feita para você quebrar.
+Superaqueça uma máquina, trave outra ou corte o sinal. O alarme toca, você conserta, e um relatório mostra
+quanto custou.
 
 ![A pasteurizadora superaquecendo: a máquina e as leituras dela ficam vermelhas e o resto da tela continua cinza](docs/images/alarm-pt.jpg)
 
 A fábrica, as máquinas e as leituras são simuladas. Cada visitante tem a sua.
 
+## Quanto economiza
+
+![A busca que o Line Watch evita: três máquinas para verificar, com a perda crescendo a cada uma](docs/images/savings-pt.jpg)
+
+Esta linha faz 40 garrafas por minuto, de R$ 2,40 cada, então cada minuto parado custa **R$ 96**. Sem
+monitoramento, alguém vê que pararam de sair garrafas e volta do fim da linha verificando cada máquina. Se
+a pasteurizadora falhou, são três máquinas:
+
+> 3 máquinas × 2 minutos × R$ 96 = **R$ 576 economizados em uma parada**, ou cerca de R$ 27.600 por ano com
+> quatro paradas por mês
+
+Os dois minutos e as quatro paradas são suposições, não medições, e o app deixa mudar os dois. O conserto
+demora o mesmo de qualquer forma, então não conta como economia.
+
 ## O que experimentar
 
-1. **Superaqueça a pasteurizadora.** O alarme aparece depois de três leituras acima do limite. As
+1. **Superaqueça a pasteurizadora.** Seja rápido e o conserto termina antes de perder produção. O alarme aparece depois de três leituras acima do limite. As
    máquinas anteriores enchem de garrafas e as seguintes ficam sem, mas só a que falhou gera alarme.
 2. **Corte o sinal da tampadora.** A tela mostra o que deixou de saber. Reconecte, e as leituras que ela
    guardou preenchem o buraco no gráfico.
@@ -46,7 +63,8 @@ flowchart LR
 - **Cor significa problema.** Como em salas de controle reais, a tela fica cinza enquanto tudo vai bem.
   Alarmes são vermelhos com um triângulo, e sinais perdidos são azuis com um círculo partido, então a cor
   nunca é a única pista.
-- **O relatório é escrito por código, não por IA**, então só afirma o que foi gravado.
+- **O relatório é escrito por código, não por IA**, então só afirma o que foi gravado. A
+  economia é uma estimativa, e aparece como tal.
 
 A [arquitetura](docs/architecture.md) (em inglês) explica cada ponto com mais detalhes.
 

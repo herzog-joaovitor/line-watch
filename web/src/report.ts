@@ -1,4 +1,10 @@
-import { BOTTLE_VALUE, type Incident, type PlantEvent } from '../../shared/protocol.ts'
+import {
+  BOTTLE_VALUE,
+  GATEWAY_KEEPS,
+  TICK_MS,
+  type Incident,
+  type PlantEvent,
+} from '../../shared/protocol.ts'
 import type { Text } from './i18n.tsx'
 
 // The incident report. Plain code on recorded data, so it can't state something that didn't happen.
@@ -42,9 +48,16 @@ export function writeReport(incident: Incident, events: PlantEvent[], text: Text
   if (kind === 'signal') {
     sentences.push(
       english
-        ? `The machine kept measuring, and all ${incident.recovered} missing readings were recovered.`
-        : `A máquina continuou medindo, e as ${incident.recovered} leituras que faltavam foram recuperadas.`,
+        ? `The machine kept measuring, and ${incident.recovered} missing readings were recovered.`
+        : `A máquina continuou medindo, e ${incident.recovered} leituras que faltavam foram recuperadas.`,
     )
+    if (total > GATEWAY_KEEPS * TICK_MS) {
+      sentences.push(
+        english
+          ? 'It only keeps the last ten minutes, so earlier ones may be missing.'
+          : 'Ela só guarda os últimos dez minutos, então podem faltar leituras anteriores.',
+      )
+    }
   }
   const cost = money(incident.lost * BOTTLE_VALUE)
   if (incident.lost > 0) {

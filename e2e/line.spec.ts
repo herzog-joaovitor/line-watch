@@ -19,9 +19,17 @@ test('a visitor breaks a machine, repairs it and reads the report', async ({ pag
   await button(page, 'Repair').click()
   await expect(heading(page)).toHaveText('Fixed. The line is running again.')
 
+  const savings = page.getByRole('region', { name: /^Line Watch named the pasteurizer/ })
+  await expect(savings).toContainText('Would be checking now')
+  await expect(savings).toContainText('Lost without it')
+  await expect(savings).toContainText('R$576')
+  await savings.getByRole('slider', { name: /to check a machine/ }).fill('5')
+  await expect(savings).toContainText('R$1,440')
+
   await button(page, 'Read the report').click()
   const report = page.getByRole('dialog', { name: 'Incident 1' })
   await expect(report).toContainText('The pasteurizer overheated. It reached')
+  await expect(report).toContainText('saved about R$1,440')
   await expect(report.getByRole('listitem')).toContainText([
     'cooling failed',
     'Alarm',

@@ -51,6 +51,7 @@ export const TARGET_RATE = 40 // bottles a minute
 export const BOTTLE_VALUE = 2.4 // R$
 export const REPAIR_MS = 5000
 export const SIGNAL_TIMEOUT_MS = 3000
+export const GATEWAY_KEEPS = 600 // readings a machine's gateway keeps while offline (10 minutes)
 export const HISTORY = 180 // readings kept per machine for the live view
 
 export interface Reading {

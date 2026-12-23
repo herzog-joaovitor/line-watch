@@ -17,6 +17,8 @@ import { actorOf, describe, useText } from './i18n.tsx'
 import { useLive, type Live } from './live.ts'
 import { activeIncidents, lookOf, mostUrgent, type PlantView } from './plant.ts'
 import { ReportDialog } from './Report.tsx'
+import { Savings } from './Savings.tsx'
+import { ASSUMED, MINUTE_VALUE, savedOn, type Assumptions } from './savings.ts'
 
 const Scene = lazy(() => import('./Scene.tsx'))
 const METRICS: Metric[] = ['temperature', 'vibration']
@@ -39,6 +41,7 @@ export function App() {
   const { view, phase } = live
   const [selected, setSelected] = useState<MachineId>('pasteurizer')
   const [reportId, setReportId] = useState<number | null>(null)
+  const [assumed, setAssumed] = useState(ASSUMED)
   const urgent = view ? mostUrgent(view) : undefined
 
   // Bring a new problem into view, but don't move away while somebody handles another one.
@@ -83,7 +86,7 @@ export function App() {
       )}
       <main>
         <div className="lead">
-          <Guide view={view} live={live} urgent={urgent} onReport={setReportId} />
+          <Guide view={view} live={live} urgent={urgent} assumed={assumed} onReport={setReportId} />
           <Totals view={view} />
         </div>
         <div className="scene">
@@ -104,6 +107,13 @@ export function App() {
             />
           ))}
         </div>
+        <Savings
+          machine={selected}
+          view={view}
+          now={serverNow(view)}
+          assumed={assumed}
+          onAssume={setAssumed}
+        />
         <div className="lower">
           <Detail id={selected} view={view} send={live.send} />
           <div className="history">
@@ -124,6 +134,7 @@ export function App() {
           incident={report}
           view={view}
           live={live}
+          assumed={assumed}
           onClose={() => setReportId(null)}
         />
       )}
@@ -238,21 +249,30 @@ function Guide(props: {
   view: PlantView
   live: Live
   urgent: Incident | undefined
+  assumed: Assumptions
   onReport: (id: number) => void
 }) {
-  const { view, live, urgent, onReport } = props
-  const { t, name } = useText()
+  const { view, live, urgent, assumed, onReport } = props
+  const { t, name, money, about } = useText()
   if (urgent) return <Problem incident={urgent} view={view} live={live} />
 
   // Between breaking something and the alarm there are a few seconds: say what is going on.
   const cause = view.events.findLast((e) => e.type === 'fault' || e.type === 'signal_cut')
   const answered = cause && view.events.some((e) => e.type === 'opened' && e.id > cause.id)
-  const brewing = cause && !answered && 'machine' in cause ? cause.machine : null
+  const brewing = cause !== undefined && !answered
   const last = view.incidents.at(-1)
+  const cost = last && last.kind !== 'signal' ? last.lost * BOTTLE_VALUE : null
+  const help = brewing
+    ? t.watching
+    : last && cost !== null
+      ? cost > 0
+        ? t.saving.after(money(cost), about(cost + savedOn(last.machine, assumed).money))
+        : t.saving.inTime(about(savedOn(last.machine, assumed).money))
+      : t.calmHelp(about(MINUTE_VALUE))
   return (
     <section className="guide" aria-live="polite">
-      <h1>{last && !brewing ? t.after : t.calm}</h1>
-      <p>{brewing ? t.watching(name(brewing)) : t.calmHelp}</p>
+      <h1>{brewing ? t.suspicious : last ? t.after : t.calm}</h1>
+      <p>{help}</p>
       <div className="actions">
         {last && !brewing && (
           <button type="button" className="primary" onClick={() => onReport(last.id)}>

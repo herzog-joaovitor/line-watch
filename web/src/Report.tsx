@@ -5,19 +5,22 @@ import { actorOf, describe, useText } from './i18n.tsx'
 import type { Live } from './live.ts'
 import type { PlantView } from './plant.ts'
 import { writeReport } from './report.ts'
+import { savedOn, type Assumptions } from './savings.ts'
 
 export function ReportDialog(props: {
   incident: Incident
   view: PlantView
   live: Live
+  assumed: Assumptions
   onClose: () => void
 }) {
-  const { incident, view, live, onClose } = props
+  const { incident, view, live, assumed, onClose } = props
   const text = useText()
-  const { t, clock, duration } = text
+  const { t, name, clock, duration, about } = text
   const dialog = useRef<HTMLDialogElement>(null)
   const [readings, setReadings] = useState<Reading[] | null | 'failed'>(null)
   const report = writeReport(incident, view.events, text)
+  const saved = savedOn(incident.machine, assumed)
   const from = incident.startedAt - 15_000
   const to = (incident.resolvedAt ?? incident.openedAt) + 5000
 
@@ -84,6 +87,20 @@ export function ReportDialog(props: {
               to={to}
               live={false}
             />
+          </section>
+        )}
+        {incident.kind !== 'signal' && (
+          <section className="report-saving">
+            <h3>{t.saving.report}</h3>
+            <p>
+              {t.saving.reportText(
+                name(incident.machine),
+                saved.checks,
+                `${saved.minutes} min`,
+                about(saved.money),
+              )}
+            </p>
+            <p className="quiet">{t.saving.minutes(assumed.minutesPerCheck)}</p>
           </section>
         )}
         <h3>{t.timeline}</h3>

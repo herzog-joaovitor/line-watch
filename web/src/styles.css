@@ -194,7 +194,7 @@ button.plain {
   justify-content: space-between;
   align-items: flex-start;
   gap: 24px 48px;
-  min-height: 176px;
+  min-height: 200px;
   padding: 20px clamp(16px, 3vw, 40px) 8px;
 }
 .guide {
@@ -337,6 +337,84 @@ button.plain {
 }
 .is-over .spark path {
   stroke: var(--alarm);
+}
+
+/* The search somebody would do without monitoring, on the same five columns as the machines. */
+.savings {
+  padding-top: 24px;
+  border-bottom: 1px solid var(--line);
+}
+.savings header,
+.savings-result {
+  padding-inline: clamp(16px, 3vw, 40px);
+}
+.savings header p {
+  max-width: 80ch;
+  margin-top: 4px;
+}
+.search {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin-top: 16px;
+}
+.search li {
+  display: grid;
+  align-content: start;
+  padding: 10px clamp(10px, 1.6vw, 24px) 0;
+  border-top: 4px solid var(--steel);
+}
+.search li.is-skipped {
+  border-color: transparent;
+}
+.search li.is-current {
+  border-color: var(--ink);
+  background: var(--raised);
+  padding-bottom: 10px;
+}
+.savings-result {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 24px 56px;
+  padding-block: 24px 28px;
+}
+.savings dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 40px;
+}
+.savings dt {
+  color: var(--steel);
+}
+.savings dd {
+  font-size: 1.7rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+.savings .is-saved dd:not(.sum) {
+  font-size: 2.6rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.savings dd.sum {
+  font-size: 1rem;
+  font-weight: 400;
+}
+.assumptions {
+  display: grid;
+  gap: 8px;
+  width: min(420px, 100%);
+}
+.assumptions label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+.assumptions input {
+  width: 100%;
+  min-height: 28px;
+  accent-color: var(--ink);
 }
 
 .lower {
@@ -517,6 +595,11 @@ button.plain {
 .report .dot {
   stroke: var(--raised);
 }
+
+.report-saving {
+  display: grid;
+  gap: 4px;
+}
 .report footer {
   display: grid;
   gap: 14px;
@@ -599,6 +682,19 @@ button.plain {
     grid-column: 3;
   }
   .spark {
+    display: none;
+  }
+  .search {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 8px;
+  }
+  .search li {
+    padding: 4px 16px;
+    border-top: 0;
+    border-left: 4px solid var(--steel);
+  }
+  .search li.is-skipped {
     display: none;
   }
   .charts {

@@ -4,16 +4,32 @@
 
 **[Try the live demo](https://linewatch.joaovitor-herzog.com)** · [Leia em português](README.pt-BR.md)
 
-A live control room for a small bottling line that you are invited to break. Overheat a machine, jam it
-or cut its signal. An alarm goes up, you repair it, and an incident report is waiting at the end.
+When one machine on a production line fails, the whole line stops, and it loses money until somebody finds
+out which machine to fix. **Line Watch names that machine within seconds, so nobody has to search for it.**
+
+It is a live control room for a small simulated bottling line that you are invited to break. Overheat a
+machine, jam it or cut its signal. An alarm goes up, you repair it, and a report shows what it cost.
 
 ![The pasteurizer overheating: its machine and readings are red while the rest of the screen stays grey](docs/images/alarm-en.jpg)
 
 The factory, its machines and its readings are simulated. Every visitor gets their own.
 
+## What it saves
+
+![The search Line Watch avoids: three machines to check, with the money lost growing at each one](docs/images/savings-en.jpg)
+
+This line makes 40 bottles a minute worth R$2.40 each, so every stopped minute costs **R$96**. Without
+monitoring, somebody sees that no bottles come out and walks back from the end of the line, checking each
+machine. If the pasteurizer failed, that is three machines:
+
+> 3 machines × 2 minutes × R$96 = **R$576 saved on one stop**, or about R$27,600 a year at four stops a month
+
+The two minutes and the four stops are assumptions, not measurements, and the app lets you change both. The
+repair itself takes just as long either way, so it isn't counted as a saving.
+
 ## What to try
 
-1. **Overheat the pasteurizer.** The alarm goes up after three readings over the limit. Machines before
+1. **Overheat the pasteurizer.** React fast and it is fixed before any production is lost. The alarm goes up after three readings over the limit. Machines before
    it fill up with bottles and machines after it run out, but only the one that failed raises an alarm.
 2. **Cut the capper's signal.** The screen says what it no longer knows. Reconnect it, and the readings
    it saved meanwhile fill the gap in the chart.
@@ -45,6 +61,7 @@ flowchart LR
 - **Colour means trouble.** As in real control rooms, the screen stays grey while all is well. Alarms are
   red with a triangle, and lost signals are blue with a broken circle, so colour is never the only clue.
 - **The report is written by code, not AI**, so it can only state what was recorded.
+  The saving is an estimate, and is labelled as one.
 
 [Architecture](docs/architecture.md) explains these in more detail.
 

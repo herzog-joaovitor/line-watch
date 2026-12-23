@@ -47,10 +47,13 @@ const en = {
   tryAgain: 'Try again',
 
   calm: 'The line is running normally.',
-  calmHelp: 'None of it is real, so go ahead and break something.',
+  calmHelp: (cost: string) =>
+    `When one machine fails, the whole line stops and loses ${cost} a minute. Line Watch names the machine to fix, so nobody has to search for it. This factory is simulated, so break something.`,
   after: 'Fixed. The line is running again.',
   readReport: 'Read the report',
-  watching: (m: string) => `Waiting for the ${m} readings to cross a limit.`,
+  suspicious: 'Checking for a problem.',
+  watching:
+    'The alarm needs three bad readings in a row, or three seconds of silence, so one odd value can’t set it off.',
   break: {
     overheat: (m: string) => `Overheat the ${m}`,
     bearing: (m: string) => `Wear out the ${m} bearing`,
@@ -141,6 +144,38 @@ const en = {
   signOffHelp: 'A manager signs off finished incidents.',
   print: 'Print',
 
+  saving: {
+    ifFails: (m: string) =>
+      `If the ${m} fails, Line Watch says so. Without it, somebody has to search.`,
+    found: (m: string, time: string) =>
+      `Line Watch named the ${m} ${time} after the first bad reading. Without it, somebody has to search.`,
+    search:
+      'All they know is that bottles stopped coming out, so they walk back from the end of the line. It stays stopped until they find the cause.',
+    check: (n: number) => `Check ${n}`,
+    checking: 'Would be checking now',
+    notYet: 'Not checked yet',
+    notIt: 'Checked, not the cause',
+    foundHere: 'Cause found',
+    gone: (cost: string) => `${cost} lost by then`,
+    lostWith: 'Lost with Line Watch',
+    lostWithout: 'Lost without it',
+    saved: 'Saved by not searching',
+    sum: (checks: number, minutes: string, cost: string) =>
+      `${checks} ${checks === 1 ? 'machine' : 'machines'} × ${minutes} min × ${cost} a minute`,
+    year: 'Saved in a year',
+    minutes: (n: number) => `${n} min to check a machine`,
+    stops: (n: number) => (n === 1 ? '1 stop a month' : `${n} stops a month`),
+    assumption:
+      'These two numbers are assumptions, so set your own. The year assumes any machine is equally likely to fail.',
+    after: (withIt: string, without: string) =>
+      `This stop cost ${withIt}. Searching for the cause would have made it about ${without}.`,
+    inTime: (without: string) =>
+      `The alarm came early enough to fix it before any production was lost. Searching for the cause would have cost about ${without}.`,
+    report: 'Estimated saving',
+    reportText: (m: string, checks: number, time: string, cost: string) =>
+      `Finding the ${m} by hand means checking ${checks} ${checks === 1 ? 'machine' : 'machines'}, about ${time} more with the line stopped. Knowing the cause at once saved about ${cost}.`,
+  },
+
   madeBy: 'Built by',
   source: 'Source code',
 }
@@ -182,10 +217,13 @@ const pt: Words = {
   tryAgain: 'Tentar de novo',
 
   calm: 'A linha está funcionando normalmente.',
-  calmHelp: 'Nada aqui é real, então pode quebrar à vontade.',
+  calmHelp: (cost) =>
+    `Quando uma máquina falha, a linha inteira para e perde ${cost} por minuto. O Line Watch aponta qual consertar, então ninguém precisa procurar. Esta fábrica é simulada, então pode quebrar à vontade.`,
   after: 'Resolvido. A linha voltou a funcionar.',
   readReport: 'Ler o relatório',
-  watching: (m) => `Esperando as leituras da ${m} passarem de um limite.`,
+  suspicious: 'Verificando se há um problema.',
+  watching:
+    'O alarme exige três leituras ruins seguidas, ou três segundos de silêncio, para que um valor estranho não o dispare.',
   break: {
     overheat: (m) => `Superaquecer a ${m}`,
     bearing: (m) => `Gastar o rolamento da ${m}`,
@@ -275,6 +313,37 @@ const pt: Words = {
   signOffHelp: 'Um gestor aprova os incidentes concluídos.',
   print: 'Imprimir',
 
+  saving: {
+    ifFails: (m) => `Se a ${m} falhar, o Line Watch avisa. Sem ele, alguém precisa procurar.`,
+    found: (m, time) =>
+      `O Line Watch apontou a ${m} ${time} após a primeira leitura ruim. Sem ele, alguém precisa procurar.`,
+    search:
+      'A pessoa só sabe que pararam de sair garrafas, então volta do fim da linha até o começo. Tudo fica parado até ela achar a causa.',
+    check: (n) => `Verificação ${n}`,
+    checking: 'Estaria verificando agora',
+    notYet: 'Ainda não verificada',
+    notIt: 'Verificada, não é a causa',
+    foundHere: 'Causa encontrada',
+    gone: (cost) => `${cost} perdidos até aqui`,
+    lostWith: 'Perda com o Line Watch',
+    lostWithout: 'Perda sem ele',
+    saved: 'Economia por não procurar',
+    sum: (checks, minutes, cost) =>
+      `${checks} ${checks === 1 ? 'máquina' : 'máquinas'} × ${minutes} min × ${cost} por minuto`,
+    year: 'Economia em um ano',
+    minutes: (n) => `${n} min para verificar uma máquina`,
+    stops: (n) => (n === 1 ? '1 parada por mês' : `${n} paradas por mês`),
+    assumption:
+      'Estes dois números são suposições, então use os seus. O ano supõe que qualquer máquina tem a mesma chance de falhar.',
+    after: (withIt, without) =>
+      `Esta parada custou ${withIt}. Procurar a causa teria elevado o custo para cerca de ${without}.`,
+    inTime: (without) =>
+      `O alarme veio a tempo de consertar antes de perder produção. Procurar a causa teria custado cerca de ${without}.`,
+    report: 'Economia estimada',
+    reportText: (m, checks, time, cost) =>
+      `Encontrar a ${m} sem ajuda exige verificar ${checks} ${checks === 1 ? 'máquina' : 'máquinas'}, cerca de ${time} a mais com a linha parada. Saber a causa na hora economizou cerca de ${cost}.`,
+  },
+
   madeBy: 'Feito por',
   source: 'Código-fonte',
 }
@@ -289,6 +358,8 @@ export interface Text {
   name: (id: MachineId) => string
   number: (value: number, digits?: number) => string
   money: (value: number) => string
+  /** Without cents, for estimates. */
+  about: (value: number) => string
   duration: (ms: number) => string
   clock: (at: number) => string
 }
@@ -304,6 +375,12 @@ export function makeText(lang: Lang, setLang: (lang: Lang) => void = () => {}): 
     name: (id) => WORDS[lang].machines[id].toLowerCase(),
     number,
     money: (value) => value.toLocaleString(locale, { style: 'currency', currency: 'BRL' }),
+    about: (value) =>
+      value.toLocaleString(locale, {
+        style: 'currency',
+        currency: 'BRL',
+        maximumFractionDigits: 0,
+      }),
     duration: (ms) => {
       const s = Math.max(0, Math.round(ms / 1000))
       return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`

@@ -11,6 +11,7 @@ import { WORDS, describe as describeEvent, makeText } from './i18n.tsx'
 import { backoff } from './live.ts'
 import { apply, lookOf, mostUrgent, type PlantView } from './plant.ts'
 import { writeReport } from './report.ts'
+import { ASSUMED, savedOn, savedPerYear, searchPath } from './savings.ts'
 
 const reading = (seq: number, over: Partial<Reading> = {}): Reading => ({
   machine: 'filler',
@@ -169,8 +170,29 @@ describe('the incident report', () => {
     const lost = { ...done, kind: 'signal' as const, peak: null, limit: null, lost: 0 }
     const { summary } = writeReport({ ...lost, recovered: 18 }, [], makeText('pt'))
     expect(summary).toContain('A enchedora ficou sem sinal.')
-    expect(summary).toContain('as 18 leituras que faltavam foram recuperadas')
+    expect(summary).toContain('e 18 leituras que faltavam foram recuperadas')
     expect(summary).toContain('Nenhuma produção foi perdida.')
+  })
+
+  it("doesn't claim every reading came back after an outage longer than a machine can keep", () => {
+    const outage = (resolvedAt: number) =>
+      writeReport(incident({ kind: 'signal', resolvedAt, recovered: 600 }), [], makeText('en'))
+    expect(outage(300_000).summary).not.toContain('may be missing')
+    expect(outage(900_000).summary).toContain('earlier ones may be missing')
+  })
+})
+
+describe('what finding the cause at once saves', () => {
+  it('searches back from the end of the line to the broken machine', () => {
+    expect(searchPath('pasteurizer')).toEqual(['packer', 'labeler', 'pasteurizer'])
+    expect(searchPath('packer')).toEqual(['packer'])
+  })
+
+  it('is the time of that search at the value of the stopped line', () => {
+    expect(savedOn('pasteurizer', ASSUMED)).toEqual({ checks: 3, minutes: 6, money: 576 })
+    expect(savedOn('filler', { ...ASSUMED, minutesPerCheck: 1 }).money).toBe(480)
+    // Three checks on average, 2 min each, 4 stops a month.
+    expect(savedPerYear(ASSUMED)).toBe(3 * 2 * 96 * 4 * 12)
   })
 })
 
