@@ -4,5 +4,3 @@ dist/
 .env
 test-results/
 playwright-report/
-deploy/.deployed
-deploy/.auto-update.lock

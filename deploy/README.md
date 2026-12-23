@@ -44,6 +44,12 @@ It adds a systemd timer that checks every two minutes, so it asks for `sudo`. A 
 never put online. `journalctl -u line-watch-update` shows what it did, and
 `sudo systemctl disable --now line-watch-update.timer` stops it.
 
+A check takes a fraction of a second, and only a new version is built. If it can't be built, the one that is
+running stays up, and the server tries again an hour later.
+
+The same task can update other projects on the server that keep their `compose.yaml` in `deploy/`. Name them
+all each time: `./line-watch/deploy/auto-update.sh --install ~/another-project`.
+
 ## Operating it
 
 Run these in `deploy/`:
