@@ -176,7 +176,11 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       setHeaders: (reply, path) => {
         // Vite puts a content hash in the names of the files under assets/.
         const forever = path.includes('/assets/')
-        reply.header('cache-control', forever ? 'public, max-age=31536000, immutable' : 'no-cache')
+        // no-transform keeps proxies from adding their own scripts to the page.
+        reply.header(
+          'cache-control',
+          forever ? 'public, max-age=31536000, immutable' : 'no-cache, no-transform',
+        )
       },
     })
   }
