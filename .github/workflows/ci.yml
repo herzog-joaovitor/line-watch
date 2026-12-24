@@ -60,7 +60,7 @@ jobs:
           curl --fail --silent -X POST localhost:8080/api/plants | grep -q operator
       - name: The server's setup starts too
         working-directory: deploy
-        env: { DB_PASSWORD: test, TUNNEL_TOKEN: test }
+        env: { COMPOSE_PROJECT_NAME: server, DB_PASSWORD: test, TUNNEL_TOKEN: test }
         run: docker compose up --build --detach --wait --wait-timeout 120 app || { docker compose logs; exit 1; }
       - if: failure()
         run: docker compose logs
