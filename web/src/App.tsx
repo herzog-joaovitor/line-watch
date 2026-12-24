@@ -1,36 +1,26 @@
-import { Component, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
+import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  FAULTS,
   LINES,
   NORMAL_SPEED,
   PLAN,
   RATED_SPEED,
-  HISTORY,
-  TECHNICIANS,
   kindOf,
-  limitRange,
   lineOf,
   machinesOf,
-  type Command,
-  type Fault,
   type Incident,
   type Line,
   type MachineId,
-  type Metric,
-  type Role,
 } from '../../shared/protocol.ts'
-import { Chart, Sparkline } from './Chart.tsx'
 import { actorOf, describe, explain, useText } from './i18n.tsx'
 import { useLive, type Live } from './live.ts'
+import { Machines, breakCommand, type Trouble } from './Machines.tsx'
 import { activeIncidents, lookOf, mostUrgent, type PlantView } from './plant.ts'
+import { Choice, Mark, NextStep, nextHelp, serverNow } from './parts.tsx'
 import { ReportDialog } from './Report.tsx'
 import { useTour } from './tour.ts'
 import { How, Options, Rules, Value } from './Value.tsx'
 
 const Scene = lazy(() => import('./Scene.tsx'))
-const METRICS: Metric[] = ['temperature', 'vibration']
-const digitsOf = (metric: Metric) => (metric === 'vibration' ? 1 : 0)
-
 /** Without WebGL the readings below still tell the whole story, so the 3D view just goes away. */
 class Optional extends Component<{ children: ReactNode }, { failed: boolean }> {
   override state = { failed: false }
@@ -49,6 +39,7 @@ export function App() {
   const [selected, setSelected] = useState<MachineId>('1-pasteurizer')
   const [reportId, setReportId] = useState<number | null>(null)
   const tour = useTour(live)
+  const machines = useRef<HTMLElement>(null)
   const urgent = view ? mostUrgent(view) : undefined
 
   // Bring a new problem into view, but don't move away while somebody handles another one.
@@ -56,22 +47,20 @@ export function App() {
     if (urgent) setSelected(urgent.machine)
   }, [urgent?.id])
 
-  const stuck = phase === 'busy' || phase === 'closed' || phase === 'limited'
+  // The machines are further down the page, so go there or the click seems to do nothing.
+  const inspect = (id: MachineId) => {
+    setSelected(id)
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+    machines.current?.scrollIntoView({ behavior: calm ? 'auto' : 'smooth' })
+  }
+
+  const stuck = phase === 'busy' || phase === 'limited'
   if (!view || stuck) {
     return (
       <>
-        <TopBar live={live} />
+        <TopBar />
         <main className="notice" role="status">
-          <h1>
-            {phase === 'busy' || phase === 'closed' || phase === 'limited'
-              ? t[phase]
-              : t.connecting}
-          </h1>
-          {phase === 'closed' && (
-            <button type="button" className="primary" onClick={live.startOwn}>
-              {t.startOwn}
-            </button>
-          )}
+          <h1>{phase === 'busy' || phase === 'limited' ? t[phase] : t.connecting}</h1>
           {(phase === 'busy' || phase === 'limited') && (
             <button type="button" className="primary" onClick={() => location.reload()}>
               {t.tryAgain}
@@ -85,7 +74,7 @@ export function App() {
   const report = view.incidents.find((i) => i.id === reportId)
   return (
     <>
-      <TopBar live={live} />
+      <TopBar />
       {phase === 'reconnecting' && (
         <p className="offline" role="status">
           {t.reconnecting}
@@ -100,7 +89,7 @@ export function App() {
           <div className="scene">
             <Optional>
               <Suspense fallback={null}>
-                <Scene view={view} onSelect={setSelected} />
+                <Scene view={view} onSelect={inspect} />
               </Suspense>
             </Optional>
           </div>
@@ -111,7 +100,7 @@ export function App() {
                 line={line}
                 view={view}
                 selected={lineOf(selected) === line}
-                onSelect={() => setSelected(`${line}-${kindOf(selected)}`)}
+                onSelect={() => inspect(`${line}-${kindOf(selected)}`)}
               />
             ))}
           </div>
@@ -121,24 +110,18 @@ export function App() {
           <Options view={view} line={lineOf(selected)} />
           <Rules view={view} live={live} />
         </div>
-        <How />
-        <h2 className="machines-title">{t.line(lineOf(selected))}</h2>
-        <div className="machines">
-          {machinesOf(lineOf(selected)).map((id) => (
-            <MachineColumn
-              key={id}
-              id={id}
-              view={view}
-              selected={selected === id}
-              onSelect={() => setSelected(id)}
-            />
-          ))}
-        </div>
-        <div className="lower">
-          <Detail id={selected} view={view} send={live.send} />
-          <div className="history">
-            <Incidents view={view} onReport={setReportId} onSelect={setSelected} />
+        <Machines
+          ref={machines}
+          view={view}
+          selected={selected}
+          onSelect={setSelected}
+          send={live.send}
+        />
+        <div className="history">
+          <Incidents view={view} onReport={setReportId} onSelect={inspect} />
+          <div className="more">
             <Log view={view} />
+            <How />
           </div>
         </div>
       </main>
@@ -161,106 +144,32 @@ export function App() {
   )
 }
 
-function Choice<T extends string>(props: {
-  className?: string
-  label: string
-  value: T
-  options: { value: T; label: string }[]
-  onChange: (value: T) => void
-}) {
-  return (
-    <div className={`choice ${props.className ?? ''}`} role="group" aria-label={props.label}>
-      {props.options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          aria-pressed={o.value === props.value}
-          onClick={() => props.onChange(o.value)}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-function TopBar({ live }: { live: Live }) {
+function TopBar() {
   const { t, lang, setLang } = useText()
-  const [inviting, setInviting] = useState(false)
-  const [copied, setCopied] = useState(false)
-  const { view, inviteLink, setRole } = live
   return (
     <header className="top">
       <p className="brand">
         <strong>Line Watch</strong>
         <span>{t.tagline}</span>
       </p>
-      <div className="top-tools">
-        {view && view.viewers > 1 && <span className="viewers">{t.viewers(view.viewers)}</span>}
-        {inviteLink && (
-          <div className="invite">
-            <button type="button" aria-expanded={inviting} onClick={() => setInviting(!inviting)}>
-              {t.invite}
-            </button>
-            {inviting && (
-              <div className="invite-box">
-                <p>{t.inviteHelp}</p>
-                <input
-                  readOnly
-                  value={inviteLink}
-                  aria-label={t.invite}
-                  onFocus={(e) => e.target.select()}
-                />
-                <button
-                  type="button"
-                  className="primary"
-                  onClick={() =>
-                    void navigator.clipboard.writeText(inviteLink).then(() => {
-                      setCopied(true)
-                      setTimeout(() => setCopied(false), 2000)
-                    })
-                  }
-                >
-                  {copied ? t.copied : t.copy}
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-        {view && setRole && (
-          <Choice<Role>
-            label={t.role.label}
-            value={view.role}
-            onChange={setRole}
-            options={[
-              { value: 'operator', label: t.role.operator },
-              { value: 'manager', label: t.role.manager },
-            ]}
-          />
-        )}
-        <Choice
-          className="language"
-          label="Language, idioma"
-          value={lang}
-          onChange={setLang}
-          options={[
-            { value: 'pt', label: 'PT' },
-            { value: 'en', label: 'EN' },
-          ]}
-        />
-      </div>
+      <Choice
+        label="Language, idioma"
+        value={lang}
+        onChange={setLang}
+        options={[
+          { value: 'pt', label: 'PT' },
+          { value: 'en', label: 'EN' },
+        ]}
+      />
     </header>
   )
 }
 
-const SUGGESTIONS: { machine: MachineId; what: Fault | 'signal' }[] = [
+const SUGGESTIONS: { machine: MachineId; what: Trouble }[] = [
   { machine: '2-labeler', what: 'jam' },
   { machine: '3-filler', what: 'bearing' },
   { machine: '1-capper', what: 'signal' },
 ]
-
-const breakCommand = (machine: MachineId, what: Fault | 'signal'): Command =>
-  what === 'signal' ? { type: 'cut_signal', machine } : { type: 'fault', machine, fault: what }
 
 type Tour = ReturnType<typeof useTour>
 
@@ -292,11 +201,18 @@ function LinePanel(props: {
       </span>
       <span className="line-condition">{t.conditions[condition]}</span>
       <span className="line-rate">
-        <b>{number(rate)}</b> {t.speedOf(RATED_SPEED)}
+        <b>{number(rate)}</b> {t.speed}
       </span>
+      <span className="line-change">{t.fromNormal(Math.round(rate) - NORMAL_SPEED)}</span>
       <span className="line-bar" aria-hidden="true">
         <span style={{ width: `${(rate / RATED_SPEED) * 100}%` }} />
         <i style={{ left: `${(NORMAL_SPEED / RATED_SPEED) * 100}%` }} />
+      </span>
+      <span className="line-scale" aria-hidden="true">
+        <span style={{ width: `${(NORMAL_SPEED / RATED_SPEED) * 100}%` }}>
+          {t.normalMark(NORMAL_SPEED)}
+        </span>
+        <span>{t.maxMark(RATED_SPEED)}</span>
       </span>
     </button>
   )
@@ -351,6 +267,7 @@ function Guide(props: {
             <button type="button" className={over ? '' : 'primary'} onClick={tour.start}>
               {t.watchDemo}
             </button>
+            <p className="or">{t.breakYourself}</p>
             {SUGGESTIONS.map(({ machine, what }) => (
               <button
                 key={what}
@@ -381,21 +298,8 @@ function Problem(props: { incident: Incident; view: PlantView; live: Live; tour:
   const { incident, view, live, tour } = props
   const text = useText()
   const { t, name } = text
-  const { id, status, kind, assignee } = incident
+  const { kind } = incident
   const others = activeIncidents(view).length - 1
-  const operator = view.role === 'operator'
-  const help =
-    status === 'repairing'
-      ? t.next.repairing
-      : operator
-        ? status === 'open'
-          ? t.next.open
-          : kind === 'signal'
-            ? t.next.acknowledgedSignal
-            : t.next.acknowledged
-        : status === 'open'
-          ? t.next.managerOpen
-          : t.next.managerWait
   const { decision, policy } = view.control
   const action = !policy.autopilot
     ? t.unattended
@@ -415,46 +319,11 @@ function Problem(props: { incident: Incident; view: PlantView; live: Live; tour:
       </h1>
       {action && <p className="action">{action}</p>}
       <p>
-        {tour.running ? t.demoNote : help}
-        {assignee && ` ${t.assignedTo(assignee)}.`}
+        {tour.running ? t.demoNote : nextHelp(incident, text)}
         {others > 0 && ` ${t.moreProblems(others).replace(/^./, (c) => c.toUpperCase())}.`}
       </p>
       <div className="actions">
-        {operator && status === 'open' && (
-          <button
-            type="button"
-            className="primary"
-            onClick={() => live.send({ type: 'acknowledge', incident: id })}
-          >
-            {t.acknowledge}
-          </button>
-        )}
-        {operator && status === 'acknowledged' && (
-          <button
-            type="button"
-            className="primary"
-            onClick={() => live.send({ type: 'repair', incident: id })}
-          >
-            {kind === 'signal' ? t.reconnect : t.repair}
-          </button>
-        )}
-        {!operator &&
-          TECHNICIANS.map((who) => (
-            <button
-              key={who}
-              type="button"
-              aria-pressed={assignee === who}
-              disabled={assignee === who}
-              onClick={() => live.send({ type: 'assign', incident: id, to: who })}
-            >
-              {t.assign(who)}
-            </button>
-          ))}
-        {!operator && live.setRole && status !== 'repairing' && (
-          <button type="button" className="plain" onClick={() => live.setRole?.('operator')}>
-            {t.beOperator}
-          </button>
-        )}
+        <NextStep incident={incident} send={live.send} />
         {tour.running && (
           <button type="button" className="plain" onClick={tour.stop}>
             {t.stopDemo}
@@ -465,179 +334,32 @@ function Problem(props: { incident: Incident; view: PlantView; live: Live; tour:
   )
 }
 
-/** Problems have a shape as well as a colour. */
-function Mark({ kind }: { kind: Incident['kind'] }) {
-  return (
-    <svg
-      className={`mark ${kind === 'signal' ? 'is-silent' : 'is-alarm'}`}
-      viewBox="0 0 20 20"
-      aria-hidden="true"
-    >
-      {kind === 'signal' ? (
-        <circle
-          cx="10"
-          cy="10"
-          r="7"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="3"
-          strokeDasharray="4 3.3"
-        />
-      ) : (
-        <path d="M10 1.5 19 18H1Z" fill="currentColor" />
-      )}
-    </svg>
-  )
-}
-
+/** The state of the factory, each number beside the same one from a regular factory. */
 function Totals({ view }: { view: PlantView }) {
   const { t, number, about } = useText()
-  const { rates, behind, cost, costWithout } = view.stats
+  const { rates, behind, behindWithout, cost, costWithout } = view.stats
+  const regularRate = view.output.at(-1)?.twin ?? PLAN
   return (
     <div className="summary">
       <dl className="totals">
         <div>
-          <dt>{t.rate}</dt>
-          <dd>
-            {number(rates.reduce((a, b) => a + b, 0))} <small>{t.ofPlan(PLAN)}</small>
-          </dd>
+          <dt>{t.rate(PLAN)}</dt>
+          <dd>{number(rates.reduce((a, b) => a + b, 0))}</dd>
+          <dd className="regular">{t.regular(number(regularRate))}</dd>
         </div>
         <div>
           <dt>{behind < 0 ? t.ahead : t.behind}</dt>
-          <dd>
-            {number(Math.abs(behind))} <small>{t.bottles}</small>
-          </dd>
+          <dd>{number(Math.abs(behind))}</dd>
+          <dd className="regular">{t.regularBehind(number(behindWithout))}</dd>
         </div>
         <div>
-          <dt>{t.savedSoFar}</dt>
-          <dd>{about(Math.max(0, costWithout - cost))}</dd>
+          <dt>{t.lostSoFar}</dt>
+          <dd>{about(cost)}</dd>
+          <dd className="regular">{t.regular(about(costWithout))}</dd>
         </div>
       </dl>
       <p className="quiet">{t.time}</p>
     </div>
-  )
-}
-
-const serverNow = (view: PlantView) => Date.now() + view.clockOffset
-
-function MachineColumn(props: {
-  id: MachineId
-  view: PlantView
-  selected: boolean
-  onSelect: () => void
-}) {
-  const { id, view, selected, onSelect } = props
-  const { t, number, duration } = useText()
-  const look = lookOf(view, id)
-  const last = view.readings[id].at(-1)
-  const now = serverNow(view)
-  const silent = look === 'silent'
-  const state = silent
-    ? t.noSignalFor(duration(now - (last?.at ?? now)))
-    : last
-      ? t.states[last.state]
-      : ''
-  return (
-    <button
-      type="button"
-      className={`machine is-${look}`}
-      aria-pressed={selected}
-      onClick={onSelect}
-    >
-      <span className="machine-name">
-        {(look === 'alarm' || look === 'handled') && <Mark kind="stopped" />}
-        {silent && <Mark kind="signal" />}
-        {t.machines[kindOf(id)]}
-      </span>
-      <span className="machine-state">{state}</span>
-      {METRICS.map((metric) => {
-        const limit = view.limits[id][metric]
-        const over = !silent && last !== undefined && last[metric] >= limit
-        return (
-          <span key={metric} className={`metric${over ? ' is-over' : ''}`}>
-            <span className="metric-value">
-              <b>{last ? number(last[metric], digitsOf(metric)) : '–'}</b> {t.units[metric]}
-            </span>
-            <Sparkline
-              readings={view.readings[id]}
-              machine={id}
-              metric={metric}
-              limit={limit}
-              now={now}
-            />
-          </span>
-        )
-      })}
-    </button>
-  )
-}
-
-function Detail({ id, view, send }: { id: MachineId; view: PlantView; send: Live['send'] }) {
-  const { t, label } = useText()
-  const now = serverNow(view)
-  const active = activeIncidents(view, id)
-  const broken = active.some((i) => i.kind !== 'signal')
-  const silent = active.some((i) => i.kind === 'signal')
-  return (
-    <section className="detail" aria-labelledby="detail-title">
-      <h2 id="detail-title">{label(id)}</h2>
-      <div className="charts">
-        {METRICS.map((metric) => {
-          const limit = view.limits[id][metric]
-          const step = metric === 'vibration' ? 0.5 : 5
-          const { min, max } = limitRange(id, metric)
-          const change = (by: number) =>
-            send({
-              type: 'limit',
-              machine: id,
-              metric,
-              value: Math.min(max, Math.max(min, limit + by)),
-            })
-          return (
-            <div key={metric}>
-              <Chart
-                readings={view.readings[id]}
-                machine={id}
-                metric={metric}
-                limit={limit}
-                from={now - HISTORY * 1000}
-                to={now}
-                live
-              />
-              {view.role === 'manager' && (
-                <div className="limit-tools" role="group" aria-label={t.limitOf(t.metrics[metric])}>
-                  <span>{t.limitOf(t.metrics[metric])}</span>
-                  <button type="button" disabled={limit <= min} onClick={() => change(-step)}>
-                    {t.lower}
-                  </button>
-                  <button type="button" disabled={limit >= max} onClick={() => change(step)}>
-                    {t.raise}
-                  </button>
-                </div>
-              )}
-            </div>
-          )
-        })}
-      </div>
-      {view.role === 'operator' && <p className="quiet">{t.managerLimits}</p>}
-      <h3>{t.breakThis}</h3>
-      {broken && <p className="quiet">{t.alreadyBroken}</p>}
-      <div className="actions">
-        {FAULTS.map((fault) => (
-          <button
-            key={fault}
-            type="button"
-            disabled={broken}
-            onClick={() => send(breakCommand(id, fault))}
-          >
-            {t.breakShort[fault]}
-          </button>
-        ))}
-        <button type="button" disabled={silent} onClick={() => send(breakCommand(id, 'signal'))}>
-          {t.breakShort.signal}
-        </button>
-      </div>
-    </section>
   )
 }
 
@@ -647,7 +369,7 @@ function Incidents(props: {
   onSelect: (id: MachineId) => void
 }) {
   const { view, onReport, onSelect } = props
-  const { t, label } = useText()
+  const { t, label, about } = useText()
   return (
     <section aria-labelledby="incidents-title">
       <h2 id="incidents-title">{t.incidents}</h2>
@@ -658,8 +380,13 @@ function Incidents(props: {
             {i.status !== 'resolved' && <Mark kind={i.kind} />}
             <span>
               <strong>{label(i.machine)}</strong>, {t.kinds[i.kind]}
+              <small>
+                {i.kind === 'signal'
+                  ? t.incidentSignal
+                  : t.incidentCost(about(i.cost), about(i.costWithout))}
+              </small>
             </span>
-            <span className="quiet">{i.signedOffAt ? t.signedOff : t.status[i.status]}</span>
+            <span className="quiet">{t.status[i.status]}</span>
             {i.status === 'resolved' ? (
               <button type="button" className="plain" onClick={() => onReport(i.id)}>
                 {t.report}
@@ -680,8 +407,8 @@ function Log({ view }: { view: PlantView }) {
   const text = useText()
   const { t, clock } = text
   return (
-    <section aria-labelledby="log-title">
-      <h2 id="log-title">{t.log}</h2>
+    <details>
+      <summary id="log-title">{t.log}</summary>
       <ol className="log" tabIndex={0} aria-labelledby="log-title">
         {view.events.toReversed().map((e) => (
           <li key={e.id}>
@@ -691,6 +418,6 @@ function Log({ view }: { view: PlantView }) {
           </li>
         ))}
       </ol>
-    </section>
+    </details>
   )
 }

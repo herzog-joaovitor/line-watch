@@ -2,11 +2,9 @@ import {
   HISTORY,
   MACHINE_IDS,
   SIGNAL_TIMEOUT_MS,
-  SPECS,
-  kindOf,
+  limitsOf,
   type Incident,
   type IncidentKind,
-  type Limits,
   type MachineId,
   type Reading,
 } from '../../shared/protocol.ts'
@@ -30,7 +28,6 @@ interface Watch {
 
 export interface MonitorState {
   watches: Record<MachineId, Watch>
-  limits: Record<MachineId, Limits>
   nextIncident: number
   duplicates: number
 }
@@ -49,7 +46,6 @@ export function initialMonitor(now: number): MonitorState {
       },
       good: 0,
     })),
-    limits: per((id) => ({ ...SPECS[kindOf(id)].limits })),
     nextIncident: 1,
     duplicates: 0,
   }
@@ -123,7 +119,7 @@ export class Monitor {
   private judge(reading: Reading, now: number, changes: Changes): void {
     const { machine } = reading
     const watch = this.state.watches[machine]
-    const limits = this.state.limits[machine]
+    const limits = limitsOf(machine)
     const isBad: Record<Measured, boolean> = {
       temperature: reading.temperature >= limits.temperature,
       vibration: reading.vibration >= limits.vibration,
@@ -181,8 +177,6 @@ export class Monitor {
       acknowledgedAt: null,
       repairStartedAt: null,
       resolvedAt: null,
-      signedOffAt: null,
-      assignee: null,
       peak,
       limit,
       cost: 0,

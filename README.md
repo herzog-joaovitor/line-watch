@@ -28,7 +28,7 @@ Here is one overheated machine, from the guided demo:
 
 ## Where the numbers come from
 
-The saving is calculated, not guessed. Next to your factory, the server runs a **twin** that gets the same
+The saving is calculated, not guessed. Next to your factory, the server runs a **twin** (the page calls it a regular factory) that gets the same
 failures and the same repairs at the same moments, but where every line keeps its normal speed. The saving is
 the difference between the two.
 
@@ -63,10 +63,9 @@ there would be nothing to gain from moving work, only from emptying a line befor
    | Plan maintenance   | Makes a reserve first, so the stop loses no production                            |
 
 3. **Compare the choices.** "Ways to handle line 1" prices each option, and marks the one Line Watch follows.
-4. **Be the owner.** Switch to manager to turn the autopilot off, lower the fastest speed allowed, or forbid
-   catching up. Then break something again and compare.
+4. **Change the rules.** Turn the autopilot off, lower the fastest speed allowed, or forbid catching up. Then
+   break something again and compare.
 5. **Read the report** of each failure: every decision, its reason and what it cost.
-6. **Open it on your phone too.** Both screens show the same factory.
 
 ## How it works
 
@@ -96,7 +95,7 @@ flowchart LR
 - **One failure, one alarm.** Machines waiting for a broken neighbour are shown as waiting, not as broken.
 - **People come before the database.** Changes reach every screen first and are saved right after. If the
   database goes away, the factory keeps running and saves everything once it is back.
-- **The server decides who may do what.** The two roles have different keys, and every action is logged.
+- **Each factory has its own key.** Only the browser that opened it has the key, and every action is logged.
 - **Colour means trouble.** As in real control rooms, the screen stays grey while all is well.
 - **The report is written by code, not AI**, so it can only state what was recorded.
 
@@ -146,8 +145,8 @@ npm run build && npm run e2e                        # the whole app in a browser
   connections in the middle of saving and checks that no reading is lost.
 - The script that updates the live site runs against real git repositories, with Docker and GitHub faked: it
   must wait for the tests, and keep the old version up when a build fails.
-- The browser tests cover the guided demo, a full repair, planned maintenance, the owner's rules, two people
-  sharing a factory, dropped connections, a full server, a phone in Portuguese, and accessibility.
+- The browser tests cover the guided demo, a full repair, planned maintenance, the rules, two tabs sharing
+  a factory, dropped connections, a full server, a phone in Portuguese, and accessibility.
 
 ## Built with
 

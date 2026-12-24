@@ -2,16 +2,17 @@ import {
   HISTORY,
   LINES,
   MACHINE_IDS,
+  SPECS,
+  kindOf,
+  limitsOf,
   lineOf,
   type Control,
   type Incident,
-  type Limits,
   type Line,
   type MachineId,
   type Output,
   type PlantEvent,
   type Reading,
-  type Role,
   type ServerMessage,
   type Stats,
 } from '../../shared/protocol.ts'
@@ -19,17 +20,14 @@ import {
 // What this browser knows about the factory, and how each server message changes it.
 
 export interface PlantView {
-  role: Role
   /** Server clock minus this device's clock, so elapsed times are right on any device. */
   clockOffset: number
   readings: Record<MachineId, Reading[]>
   incidents: Incident[]
   events: PlantEvent[]
-  limits: Record<MachineId, Limits>
   stats: Stats
   control: Control
   output: Output[]
-  viewers: number
 }
 
 type Change = Extract<ServerMessage, { type: 'snapshot' | 'update' }>
@@ -41,22 +39,19 @@ const byMachine = (readings: Reading[]) =>
 
 export function apply(view: PlantView | null, message: Change, localNow: number): PlantView | null {
   const clockOffset = message.now - localNow
-  const { stats, control, viewers } = message
+  const { stats, control } = message
   if (message.type === 'snapshot') {
-    const { role, incidents, events, limits } = message
+    const { incidents, events } = message
     const readings = byMachine(message.readings)
     const { output } = message
     return {
-      role,
       clockOffset,
       readings,
       incidents,
       events,
-      limits,
       stats,
       control,
       output,
-      viewers,
     }
   }
   if (!view) return null
@@ -79,11 +74,9 @@ export function apply(view: PlantView | null, message: Change, localNow: number)
     readings,
     incidents: [...incidents, ...changed.values()].slice(-50),
     events: message.events.length ? [...view.events, ...message.events].slice(-100) : view.events,
-    limits: message.limits ?? view.limits,
     stats,
     control,
     output: [...view.output, ...message.output].slice(-HISTORY),
-    viewers,
   }
 }
 
@@ -108,6 +101,28 @@ export function lookOf(view: PlantView, machine: MachineId): Look {
   if (alarm) return alarm.status === 'open' ? 'alarm' : 'handled'
   const state = view.readings[machine].at(-1)?.state
   return state === undefined || state === 'running' ? 'ok' : 'waiting'
+}
+
+/** How far a machine is from normal towards its alarm: 0 is its usual reading, 1 is the limit. */
+export function closeness(view: PlantView, machine: MachineId): number {
+  const last = view.readings[machine].at(-1)
+  if (!last) return 0
+  const usual = SPECS[kindOf(machine)]
+  const limits = limitsOf(machine)
+  const near = (['temperature', 'vibration'] as const).map(
+    (metric) => (last[metric] - usual[metric]) / (limits[metric] - usual[metric]),
+  )
+  return Math.min(1, Math.max(0, ...near))
+}
+
+/** Something was broken here, but there aren't enough bad readings for an alarm yet. */
+export function waitingForAlarm(view: PlantView, machine: MachineId): boolean {
+  const last = view.events.findLast((e) => {
+    if (e.type === 'maintenance') return e.step === 'done' && e.line === lineOf(machine)
+    const about = e.type === 'fault' || e.type === 'signal_cut' || e.type === 'opened'
+    return about && e.machine === machine
+  })
+  return last?.type === 'fault' || last?.type === 'signal_cut'
 }
 
 /** The line whose repair is the question right now, if any. */

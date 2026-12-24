@@ -3,8 +3,7 @@ import {
   HISTORY,
   TICK_MS,
   type Command,
-  type PlantTokens,
-  type Role,
+  type PlantKey,
   type ServerMessage,
 } from '../../shared/protocol.ts'
 import { Plant } from './plant.ts'
@@ -18,7 +17,6 @@ const MAX_VIEWERS = 10
 const MAX_UNSAVED_READINGS = 9000 // per factory: ten minutes without a database
 
 export interface Viewer {
-  role: Role
   send(message: ServerMessage): void
   close(): void
 }
@@ -57,16 +55,15 @@ export class Hub {
     this.timer = setInterval(() => this.tick(Date.now()), TICK_MS)
   }
 
-  async create(): Promise<PlantTokens> {
-    const token = () => randomBytes(24).toString('base64url')
-    const tokens = { operator: token(), manager: token() }
+  async create(): Promise<PlantKey> {
+    const token = randomBytes(24).toString('base64url')
     const now = Date.now()
     const plant = new Plant(now - this.warmUp * TICK_MS)
     for (let s = this.warmUp - 1; s >= 0; s--) plant.tick(now - s * TICK_MS)
     const id = randomUUID()
-    await this.store.create(id, tokens.operator, tokens.manager, plant.state)
+    await this.store.create(id, token, plant.state)
     await this.store.save(id, plant.state, plant.drain())
-    return tokens
+    return { token }
   }
 
   async join(id: string, viewer: Viewer): Promise<'ok' | 'busy' | 'not_found'> {
@@ -78,7 +75,7 @@ export class Hub {
     room.viewers.add(viewer)
     room.emptySince = null
     // Others learn about the new viewer with the next update.
-    viewer.send(room.plant.snapshot(viewer.role, Date.now(), room.viewers.size))
+    viewer.send(room.plant.snapshot(Date.now(), room.viewers.size))
     return 'ok'
   }
 
@@ -92,7 +89,7 @@ export class Hub {
     const room = this.open.get(id)
     if (!room) return
     const now = Date.now()
-    const error = room.plant.command(viewer.role, command, now)
+    const error = room.plant.command(command, now)
     if (error) viewer.send({ type: 'error', error })
     else this.publish(room, now)
   }
@@ -151,14 +148,13 @@ export class Hub {
   private publish(room: Room, now: number): void {
     const changes = room.plant.drain()
     this.remember(room, changes)
-    const { stats, control, monitor } = room.plant
+    const { stats, control } = room.plant
     const message: ServerMessage = {
       type: 'update',
       now,
       readings: changes.readings,
       incidents: changes.incidents,
       events: changes.events,
-      ...(changes.limitsChanged && { limits: monitor.state.limits }),
       stats,
       control,
       output: changes.output,

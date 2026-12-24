@@ -29,7 +29,7 @@ Esta é uma máquina superaquecida, da demonstração guiada:
 
 ## De onde vêm os números
 
-A economia é calculada, não chutada. Ao lado da sua fábrica, o servidor roda uma **gêmea** que sofre as mesmas
+A economia é calculada, não chutada. Ao lado da sua fábrica, o servidor roda uma **gêmea** (a "fábrica comum" da página) que sofre as mesmas
 falhas e os mesmos consertos nos mesmos momentos, mas em que cada linha mantém a velocidade normal. A economia
 é a diferença entre as duas.
 
@@ -65,10 +65,9 @@ em passar o trabalho, só em esvaziar uma linha antes de pará-la.
 
 3. **Compare as escolhas.** "Formas de lidar com a linha 1" dá o preço de cada opção e marca a que o Line
    Watch segue.
-4. **Seja o dono.** Mude para gestor para desligar o piloto automático, baixar a velocidade máxima ou proibir
-   a recuperação. Depois quebre algo de novo e compare.
+4. **Mude as regras.** Desligue o piloto automático, baixe a velocidade máxima ou proíba a recuperação. Depois
+   quebre algo de novo e compare.
 5. **Leia o relatório** de cada falha: toda decisão, o motivo e quanto custou.
-6. **Abra também no celular.** As duas telas mostram a mesma fábrica.
 
 ## Como funciona
 
@@ -98,7 +97,7 @@ flowchart LR
 - **Uma falha, um alarme.** Máquinas à espera de uma vizinha quebrada aparecem esperando, não quebradas.
 - **As pessoas vêm antes do banco de dados.** As mudanças chegam primeiro às telas e são salvas em seguida.
   Se o banco cair, a fábrica continua e salva tudo quando ele voltar.
-- **O servidor decide quem pode fazer o quê.** Cada papel tem uma chave, e toda ação fica registrada.
+- **Cada fábrica tem a sua chave.** Só o navegador que a abriu tem a chave, e toda ação fica registrada.
 - **Cor significa problema.** Como em salas de controle reais, a tela fica cinza enquanto tudo vai bem.
 - **O relatório é escrito por código, não por IA**, então só afirma o que foi gravado.
 
@@ -149,7 +148,7 @@ npm run build && npm run e2e                        # o app inteiro em um navega
 - O script que atualiza o site roda com repositórios git de verdade, com Docker e GitHub simulados: ele precisa
   esperar os testes e manter a versão antiga no ar quando a nova não compila.
 - Os testes no navegador cobrem a demonstração guiada, um conserto completo, a manutenção planejada, as regras
-  do dono, duas pessoas na mesma fábrica, quedas de conexão, um servidor lotado, um celular em português
+  do dono, duas abas na mesma fábrica, quedas de conexão, um servidor lotado, um celular em português
   e acessibilidade.
 
 ## Feito com

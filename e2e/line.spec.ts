@@ -11,6 +11,12 @@ async function start(page: Page) {
   )
 }
 
+/** The next step is offered both at the top and next to the machine. This is the one at the top. */
+const next = (page: Page, name: string) =>
+  page.locator('.guide').getByRole('button', { name, exact: true })
+/** The log is folded away until somebody wants every detail. */
+const openLog = (page: Page) => page.getByText('Everything that happened, minute by minute').click()
+
 test('a stopped line hands its work over, is repaired and catches up', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -23,8 +29,8 @@ test('a stopped line hands its work over, is repaired and catches up', async ({ 
   await expect(page.getByRole('button', { name: /^Line 2 Stopped, gets no bottles/ })).toBeVisible()
   const options = page.getByRole('region', { name: /^Ways to handle line 2/ })
   await expect(options.locator('.is-best')).toContainText('Speed them up, then catch up')
-  await button(page, 'Acknowledge').click()
-  await button(page, 'Repair').click()
+  await next(page, 'Acknowledge').click()
+  await next(page, 'Repair').click()
   await expect(heading(page)).toContainText('Making up for lost production', { timeout: 40_000 })
   await expect(heading(page)).toHaveText('Fixed, and production is back on plan.', {
     timeout: 60_000,
@@ -54,6 +60,26 @@ test('the demo breaks and repairs a machine without any help', async ({ page }) 
   await expect(button(page, 'Show me a failure')).toBeVisible()
 })
 
+test('compares every failure with a regular factory', async ({ page }) => {
+  await start(page)
+  const compared = page.getByRole('region', { name: 'Compared with a regular factory' })
+  await expect(compared).toContainText('Nothing has been lost yet, so both are the same.')
+  await button(page, 'Jam the line 2 labeler').click()
+  await expect(compared).not.toContainText('Nothing has been lost yet')
+  await expect(page.locator('.totals')).toContainText('Regular factory: 80')
+  await expect(page.locator('.incidents')).toContainText(/Lost R\$\d+\. A regular factory: R\$\d+/)
+})
+
+test('choosing a line goes to its machines', async ({ page }) => {
+  await start(page)
+  await page.getByRole('button', { name: /^Line 3 Healthy/ }).click()
+  await expect(page.getByRole('heading', { name: 'Pick a machine and break it' })).toBeInViewport()
+  await expect(page.getByRole('button', { name: /^Line 3 pasteurizer/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+})
+
 test('planned maintenance gets a reserve first', async ({ page }) => {
   await start(page)
   await button(page, 'Plan maintenance on line 2').click()
@@ -64,8 +90,6 @@ test('planned maintenance gets a reserve first', async ({ page }) => {
 test('the owner decides what Line Watch may do alone', async ({ page }) => {
   await start(page)
   const autopilot = page.getByRole('checkbox', { name: /^Move work between lines/ })
-  await expect(autopilot).toBeDisabled()
-  await button(page, 'Switch to manager').click()
   await expect(autopilot).toBeEnabled()
   await autopilot.click()
   await expect(autopilot).not.toBeChecked()
@@ -79,40 +103,38 @@ test('readings missed while the signal is down come back', async ({ page }) => {
   await start(page)
   await button(page, 'Cut the line 1 capper signal').click()
   await expect(heading(page)).toHaveText('The line 1 capper went silent.')
-  await expect(page.getByRole('button', { name: /^Capper No signal for/ })).toBeVisible()
-  await button(page, 'Acknowledge').click()
-  await button(page, 'Reconnect').click()
+  await expect(page.getByRole('button', { name: /^Line 1 capper, No signal for/ })).toBeVisible()
+  await next(page, 'Acknowledge').click()
+  await next(page, 'Reconnect').click()
+  await openLog(page)
   await expect(page.getByText(/Signal back\. \d+ missing readings recovered\./)).toBeVisible()
-  // One unbroken line per chart: nothing is missing.
-  await expect(page.locator('.detail .line')).toHaveCount(2)
+  // One unbroken line: nothing is missing.
+  await expect(page.locator('.detail .line')).toHaveCount(1)
 })
 
-test('two screens share a factory, each with its own role', async ({ page, browser }) => {
+test('two tabs share a factory', async ({ page, context }) => {
   await start(page)
-  await button(page, 'Open on another screen').click()
-  const link = await page.getByRole('textbox', { name: 'Open on another screen' }).inputValue()
-  const guest = await (await browser.newContext({ locale: 'en-US' })).newPage()
-  await guest.goto(link)
-  await expect(guest.getByText('2 screens connected')).toBeVisible()
-  await expect(button(guest, 'Manager')).toHaveCount(0)
-
-  await button(page, 'Manager').click()
-  await button(guest, 'Jam the line 2 labeler').click()
+  const other = await context.newPage()
+  await start(other)
+  await button(other, 'Jam the line 2 labeler').click()
   await expect(heading(page)).toHaveText('The line 2 labeler has stopped.')
-  await button(page, 'Send Bruno').click()
-  await expect(guest.getByText('Bruno is on the way.')).toBeVisible()
-  await button(guest, 'Acknowledge').click()
-  await expect(page.getByText('The operator is on it.')).toBeVisible()
+  await next(page, 'Acknowledge').click()
+  await expect(next(other, 'Repair')).toBeVisible()
 })
 
-test('a manager changes a limit and the alarm follows it', async ({ page }) => {
+test('a machine picked on the map can be broken and repaired right there', async ({ page }) => {
   await start(page)
-  await expect(page.getByText('Only a manager can change the limits.')).toBeVisible()
-  await button(page, 'Manager').click()
-  const limit = page.getByRole('group', { name: 'Temperature limit' })
-  await limit.getByRole('button', { name: 'Raise' }).click()
-  await expect(page.getByText('Line 1 pasteurizer, temperature limit: 85 to 90 °C.')).toBeVisible()
-  await expect(page.locator('.detail .chart-value').first()).toHaveText('Limit 90')
+  const map = page.getByRole('region', { name: 'Pick a machine and break it' })
+  await map.getByRole('button', { name: 'Line 3 packer, Running' }).click()
+  const chosen = map.getByRole('region', { name: 'Line 3 packer', exact: true })
+  const jam = chosen.getByRole('button', { name: /^Jam it/ })
+  await jam.click()
+  await expect(chosen).toContainText('Something may be wrong.')
+  await expect(jam).toBeHidden()
+  await expect(chosen).toContainText('The line 3 packer has stopped.')
+  await chosen.getByRole('button', { name: 'Acknowledge' }).click()
+  await chosen.getByRole('button', { name: 'Repair' }).click()
+  await expect(chosen).toContainText('Repairing.')
 })
 
 test('the factory is still there after a reload', async ({ page }) => {
@@ -120,6 +142,7 @@ test('the factory is still there after a reload', async ({ page }) => {
   await button(page, 'Jam the line 2 labeler').click()
   await expect(heading(page)).toHaveText('The line 2 labeler has stopped.')
   await page.reload()
+  await openLog(page)
   await expect(heading(page)).toHaveText('The line 2 labeler has stopped.')
   await expect(page.getByText('Line 2 labeler: jammed.')).toBeVisible()
 })
@@ -138,17 +161,18 @@ test('reconnects by itself when the connection drops', async ({ page }) => {
   await expect(page.getByText('Connection lost. Reconnecting.')).toBeVisible()
   blocked = false
   await expect(page.getByText('Connection lost. Reconnecting.')).toBeHidden()
+  await openLog(page)
   await button(page, 'Jam the line 2 labeler').click()
   await expect(page.getByText('Line 2 labeler: jammed.')).toBeVisible()
 })
 
-test('says so when an invitation no longer works', async ({ page }) => {
-  await page.goto(`/#join=${'x'.repeat(32)}`)
-  await expect(heading(page)).toContainText('This factory has closed.')
-  await button(page, 'Start my own').click()
-  await expect(heading(page)).toHaveText(
-    'When a machine fails, Line Watch keeps production moving.',
-  )
+test('opens a new factory when the saved one is gone', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('line-watch')) {
+      localStorage.setItem('line-watch', JSON.stringify({ token: 'x'.repeat(32) }))
+    }
+  })
+  await start(page)
 })
 
 test('says when to try again, and does', async ({ page }) => {
@@ -184,12 +208,6 @@ test.describe('on a phone, in Portuguese', () => {
       'Quando uma máquina falha, o Line Watch mantém a produção.',
     )
     expect(await overflow()).toBe(0)
-    await button(page, 'Abrir em outra tela').click()
-    expect(await overflow()).toBe(0)
-    const box = await page.locator('.invite-box').boundingBox()
-    expect(box!.x).toBeGreaterThanOrEqual(0)
-    expect(box!.x + box!.width).toBeLessThanOrEqual(360)
-    await button(page, 'Abrir em outra tela').click()
     await button(page, 'Travar a rotuladora da linha 2').click()
     await expect(heading(page)).toHaveText('A rotuladora da linha 2 parou.')
     expect(await overflow()).toBe(0)
@@ -203,8 +221,8 @@ test('has no accessibility problems a checker can find', async ({ page }) => {
   await button(page, 'Jam the line 2 labeler').click()
   await expect(heading(page)).toHaveText('The line 2 labeler has stopped.')
   expect(await check()).toEqual([])
-  await button(page, 'Acknowledge').click()
-  await button(page, 'Repair').click()
+  await next(page, 'Acknowledge').click()
+  await next(page, 'Repair').click()
   await page.getByRole('button', { name: 'Report', exact: true }).click({ timeout: 60_000 })
   await expect(page.getByRole('dialog')).toBeVisible()
   expect(await check()).toEqual([])

@@ -5,31 +5,59 @@ import type { Live } from './live.ts'
 import { OutputChart } from './OutputChart.tsx'
 import { lineInTrouble, type PlantView } from './plant.ts'
 
-/** What moving the work has saved so far, measured against the twin factory. */
+/** What failures cost here and in the twin, which the page calls a regular factory. */
 export function Value({ view, now }: { view: PlantView; now: number }) {
-  const { t, about } = useText()
-  const { cost, costWithout } = view.stats
+  const { t, about, number } = useText()
+  const { stats } = view
+  const { cost, costWithout } = stats
+  const most = Math.max(cost, costWithout)
+  const rows = [
+    {
+      id: 'twin',
+      name: t.value.without,
+      cost: costWithout,
+      short: stats.behindWithout,
+      scrapped: stats.scrappedWithout,
+    },
+    { id: 'here', name: t.value.with, cost, short: stats.behind, scrapped: stats.scrapped },
+  ]
   return (
     <section className="value" aria-labelledby="value-title">
-      <div className="value-text">
+      <header>
         <h2 id="value-title">{t.value.title}</h2>
+        <p>{t.value.intro}</p>
+      </header>
+      <div className="value-money">
+        <h3>{t.value.lost}</h3>
         <dl>
-          <div>
-            <dt>{t.value.without}</dt>
-            <dd>{about(costWithout)}</dd>
-          </div>
-          <div>
-            <dt>{t.value.with}</dt>
-            <dd>{about(cost)}</dd>
-          </div>
+          {rows.map((row) => (
+            <div key={row.id} className={`is-${row.id}`}>
+              <dt>{row.name}</dt>
+              <dd>{about(row.cost)}</dd>
+              <dd className="bar" aria-hidden="true">
+                <span style={{ width: `${most > 0 ? (row.cost / most) * 100 : 0}%` }} />
+              </dd>
+              <dd className="made">
+                {t.value.made(number(Math.max(0, row.short)), number(row.scrapped))}
+              </dd>
+            </div>
+          ))}
           <div className="is-saved">
             <dt>{t.value.saved}</dt>
             <dd>{about(Math.max(0, costWithout - cost))}</dd>
           </div>
         </dl>
-        <p className="quiet">{t.value.how}</p>
+        {most === 0 && <p>{t.value.same}</p>}
       </div>
       <OutputChart output={view.output} now={now} />
+      <details>
+        <summary>{t.value.basisTitle}</summary>
+        <ul>
+          {t.value.basis.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      </details>
     </section>
   )
 }
@@ -45,12 +73,16 @@ export function Options({ view, line }: { view: PlantView; line: Line }) {
     ? conditions
     : conditions.map((c, i) => (i === subject - 1 ? ('stopped' as const) : c))
   const { options, best } = optionsFor(subject, assumed, policy)
+  const most = Math.max(...options.map((o) => o.cost))
   return (
     <section className="options" aria-labelledby="options-title">
       <h2 id="options-title">{real ? t.options.now(subject) : t.options.ifStops(subject)}</h2>
       <ul>
         {options.map((o) => (
-          <li key={o.id} className={o.id === best ? 'is-best' : ''}>
+          <li
+            key={o.id}
+            className={`${o.id === best ? 'is-best' : ''}${o.id === 'nothing' ? ' is-twin' : ''}`}
+          >
             <span>
               <strong>{t.options.names[o.id]}</strong>
               <small>
@@ -69,6 +101,9 @@ export function Options({ view, line }: { view: PlantView; line: Line }) {
                   : t.options.backIn(number(Math.max(1, Math.round(o.backIn))))}
               </small>
             </span>
+            <span className="bar" aria-hidden="true">
+              <span style={{ width: `${most > 0 ? (o.cost / most) * 100 : 0}%` }} />
+            </span>
           </li>
         ))}
       </ul>
@@ -81,7 +116,6 @@ export function Options({ view, line }: { view: PlantView; line: Line }) {
 export function Rules({ view, live }: { view: PlantView; live: Live }) {
   const { t } = useText()
   const { policy } = view.control
-  const manager = view.role === 'manager'
   const set = (change: Partial<Policy>) => live.send({ type: 'policy', ...policy, ...change })
   return (
     <section className="rules" aria-labelledby="rules-title">
@@ -90,7 +124,6 @@ export function Rules({ view, live }: { view: PlantView; live: Live }) {
         <input
           type="checkbox"
           checked={policy.autopilot}
-          disabled={!manager}
           onChange={(e) => set({ autopilot: e.target.checked })}
         />
         <span>
@@ -102,7 +135,7 @@ export function Rules({ view, live }: { view: PlantView; live: Live }) {
         <input
           type="checkbox"
           checked={policy.catchUp}
-          disabled={!manager || !policy.autopilot}
+          disabled={!policy.autopilot}
           onChange={(e) => set({ catchUp: e.target.checked })}
         />
         <span>
@@ -115,35 +148,23 @@ export function Rules({ view, live }: { view: PlantView; live: Live }) {
           {t.rules.maxSpeed}: <strong>{policy.maxSpeed}</strong>
           <small>{t.rules.maxSpeedHelp(NORMAL_SPEED, RATED_SPEED)}</small>
         </span>
-        {manager && (
-          <span className="actions">
-            <button
-              type="button"
-              disabled={policy.maxSpeed <= NORMAL_SPEED}
-              onClick={() => set({ maxSpeed: policy.maxSpeed - 1 })}
-            >
-              {t.lower}
-            </button>
-            <button
-              type="button"
-              disabled={policy.maxSpeed >= RATED_SPEED}
-              onClick={() => set({ maxSpeed: policy.maxSpeed + 1 })}
-            >
-              {t.raise}
-            </button>
-          </span>
-        )}
+        <span className="actions">
+          <button
+            type="button"
+            disabled={policy.maxSpeed <= NORMAL_SPEED}
+            onClick={() => set({ maxSpeed: policy.maxSpeed - 1 })}
+          >
+            {t.lower}
+          </button>
+          <button
+            type="button"
+            disabled={policy.maxSpeed >= RATED_SPEED}
+            onClick={() => set({ maxSpeed: policy.maxSpeed + 1 })}
+          >
+            {t.raise}
+          </button>
+        </span>
       </div>
-      {!manager && (
-        <p className="quiet">
-          {t.rules.managerOnly}{' '}
-          {live.setRole && (
-            <button type="button" className="plain" onClick={() => live.setRole?.('manager')}>
-              {t.rules.beManager}
-            </button>
-          )}
-        </p>
-      )}
     </section>
   )
 }
@@ -151,8 +172,8 @@ export function Rules({ view, live }: { view: PlantView; live: Live }) {
 export function How() {
   const { t } = useText()
   return (
-    <section className="how" aria-labelledby="how-title">
-      <h2 id="how-title">{t.how.title}</h2>
+    <details className="how">
+      <summary>{t.how.title}</summary>
       <ol>
         {t.how.steps.map(([name, text]) => (
           <li key={name}>
@@ -161,6 +182,6 @@ export function How() {
           </li>
         ))}
       </ol>
-    </section>
+    </details>
   )
 }

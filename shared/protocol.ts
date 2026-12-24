@@ -16,10 +16,6 @@ export const kindOf = (id: MachineId) => id.slice(2) as Kind
 export const FAULTS = ['overheat', 'bearing', 'jam'] as const
 export type Fault = (typeof FAULTS)[number]
 
-export const TECHNICIANS = ['Ana', 'Bruno', 'Carla'] as const
-export type Technician = (typeof TECHNICIANS)[number]
-
-export type Role = 'operator' | 'manager'
 export type Metric = 'temperature' | 'vibration'
 
 /**
@@ -48,16 +44,8 @@ export const SPECS: Record<Kind, MachineSpec> = {
   packer: { temperature: 40, vibration: 2.4, limits: { temperature: 57, vibration: 4.5 } },
 }
 
-/**
- * How far a manager may move a limit. Never so close to the normal value that a healthy machine
- * would keep its own alarm open.
- */
-export function limitRange(machine: MachineId, metric: Metric): { min: number; max: number } {
-  const normal = SPECS[kindOf(machine)][metric]
-  return metric === 'temperature'
-    ? { min: Math.ceil(normal * 1.1), max: 110 }
-    : { min: Math.max(2.5, Math.ceil(normal * 12.5) / 10), max: 9 }
-}
+/** The values that raise an alarm on this machine. */
+export const limitsOf = (machine: MachineId): Limits => SPECS[kindOf(machine)].limits
 
 // Time runs sixty times faster than in a real factory: one tick, a second here, is one minute there.
 // Speeds are in bottles a minute, so a line at 40 makes 40 bottles in each tick.
@@ -104,8 +92,6 @@ export interface Incident {
   acknowledgedAt: number | null
   repairStartedAt: number | null
   resolvedAt: number | null
-  signedOffAt: number | null
-  assignee: Technician | null
   /** Highest value seen and the limit it broke. Null when the incident has no measured value. */
   peak: number | null
   limit: number | null
@@ -119,7 +105,7 @@ export interface Incident {
   recovered: number
 }
 
-export type Actor = Role | 'visitor' | 'system'
+export type Actor = 'operator' | 'visitor' | 'system'
 
 export type EventBody =
   | { type: 'started' }
@@ -127,11 +113,8 @@ export type EventBody =
   | { type: 'signal_cut'; machine: MachineId }
   | { type: 'opened'; machine: MachineId; kind: IncidentKind; incident: number }
   | { type: 'acknowledged'; machine: MachineId; incident: number }
-  | { type: 'assigned'; machine: MachineId; incident: number; to: Technician }
   | { type: 'repair_started'; machine: MachineId; incident: number }
   | { type: 'resolved'; machine: MachineId; incident: number; recovered: number }
-  | { type: 'signed_off'; machine: MachineId; incident: number }
-  | { type: 'limit'; machine: MachineId; metric: Metric; from: number; to: number }
   | ({ type: 'decision' } & Decision)
   | ({ type: 'policy' } & Policy)
   | { type: 'maintenance'; line: Line; step: 'planned' | 'postponed' | 'started' | 'done' }
@@ -181,6 +164,9 @@ export interface Stats {
   behind: number
   scrapped: number
   cost: number
+  /** The same three in the twin factory, where no work is moved. */
+  behindWithout: number
+  scrappedWithout: number
   costWithout: number
 }
 
@@ -196,13 +182,10 @@ export type Command =
   | { type: 'cut_signal'; machine: MachineId }
   | { type: 'acknowledge'; incident: number }
   | { type: 'repair'; incident: number }
-  | { type: 'assign'; incident: number; to: Technician }
-  | { type: 'sign_off'; incident: number }
-  | { type: 'limit'; machine: MachineId; metric: Metric; value: number }
   | { type: 'maintenance'; line: Line }
   | ({ type: 'policy' } & Policy)
 
-export type CommandError = 'forbidden' | 'not_found' | 'not_now' | 'out_of_range'
+export type CommandError = 'not_found' | 'not_now'
 
 export type ClientMessage = { type: 'join'; token: string } | Command
 
@@ -210,11 +193,9 @@ export type ServerMessage =
   | {
       type: 'snapshot'
       now: number
-      role: Role
       readings: Reading[]
       incidents: Incident[]
       events: PlantEvent[]
-      limits: Record<MachineId, Limits>
       stats: Stats
       control: Control
       output: Output[]
@@ -226,7 +207,6 @@ export type ServerMessage =
       readings: Reading[]
       incidents: Incident[]
       events: PlantEvent[]
-      limits?: Record<MachineId, Limits>
       stats: Stats
       control: Control
       output: Output[]
@@ -234,7 +214,7 @@ export type ServerMessage =
     }
   | { type: 'error'; error: CommandError | 'bad_message' | 'bad_token' | 'busy' }
 
-export interface PlantTokens {
-  operator: string
-  manager: string
+/** Opens a factory. Whoever has it can do everything in it. */
+export interface PlantKey {
+  token: string
 }

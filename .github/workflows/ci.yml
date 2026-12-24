@@ -57,7 +57,7 @@ jobs:
       - name: It serves the page and opens a factory
         run: |
           curl --fail --silent localhost:8080/ | grep -q 'Line Watch'
-          curl --fail --silent -X POST localhost:8080/api/plants | grep -q operator
+          curl --fail --silent -X POST localhost:8080/api/plants | grep -q token
       - name: The server's setup starts too
         working-directory: deploy
         env: { COMPOSE_PROJECT_NAME: server, DB_PASSWORD: test, TUNNEL_TOKEN: test }

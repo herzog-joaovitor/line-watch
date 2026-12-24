@@ -19,29 +19,6 @@ function path(points: Reading[], x: (at: number) => number, y: (r: Reading) => n
   return points.map((r, i) => `${i ? 'L' : 'M'}${x(r.at).toFixed(1)} ${y(r).toFixed(1)}`).join('')
 }
 
-/** A tiny line without axes. The number next to it carries the value. */
-export function Sparkline(props: {
-  readings: Reading[]
-  machine: MachineId
-  metric: Metric
-  limit: number
-  now: number
-}) {
-  const { readings, machine, metric, limit, now } = props
-  const from = now - 60_000
-  const low = SPECS[kindOf(machine)][metric] * 0.8
-  const high = Math.max(limit * 1.05, ...readings.map((r) => r[metric]))
-  const x = (at: number) => ((at - from) / 60_000) * 100
-  const y = (r: Reading) => 24 - ((r[metric] - low) / (high - low)) * 22
-  return (
-    <svg className="spark" viewBox="0 0 100 26" preserveAspectRatio="none" aria-hidden="true">
-      {stretches(readings.filter((r) => r.at >= from)).map((s) => (
-        <path key={s[0]!.at} d={path(s, x, y)} />
-      ))}
-    </svg>
-  )
-}
-
 const H = 150
 const PAD = { left: 34, right: 8, top: 12, bottom: 20 }
 

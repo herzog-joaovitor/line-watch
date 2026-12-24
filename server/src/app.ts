@@ -10,7 +10,6 @@ import {
   MACHINE_IDS,
   NORMAL_SPEED,
   RATED_SPEED,
-  TECHNICIANS,
   type ClientMessage,
   type ServerMessage,
 } from '../../shared/protocol.ts'
@@ -25,14 +24,6 @@ const Message: z.ZodType<ClientMessage> = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('cut_signal'), machine }),
   z.strictObject({ type: z.literal('acknowledge'), incident }),
   z.strictObject({ type: z.literal('repair'), incident }),
-  z.strictObject({ type: z.literal('assign'), incident, to: z.enum(TECHNICIANS) }),
-  z.strictObject({ type: z.literal('sign_off'), incident }),
-  z.strictObject({
-    type: z.literal('limit'),
-    machine,
-    metric: z.enum(['temperature', 'vibration']),
-    value: z.number(),
-  }),
   z.strictObject({ type: z.literal('maintenance'), line: z.literal(LINES) }),
   z.strictObject({
     type: z.literal('policy'),
@@ -150,7 +141,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     const join = async (token: string) => {
       const plant = await store.find(token)
       if (!plant) return refuse('bad_token')
-      const candidate: Viewer = { role: plant.role, send, close: () => socket.close(1012) }
+      const candidate: Viewer = { send, close: () => socket.close(1012) }
       const result = await hub.join(plant.id, candidate)
       if (result !== 'ok') return refuse(result === 'busy' ? 'busy' : 'bad_token')
       plantId = plant.id
