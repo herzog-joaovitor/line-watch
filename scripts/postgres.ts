@@ -29,7 +29,7 @@ export async function startPostgres(): Promise<{ url: string; stop: () => Promis
   }
 }
 
-function freePort(): Promise<number> {
+export function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const probe = createServer().once('error', reject)
     probe.listen(0, () => {

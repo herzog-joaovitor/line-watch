@@ -135,7 +135,7 @@ npm run dev     # http://localhost:5173
 ## Tests
 
 ```bash
-npm test                                            # rules, server and database
+npm test                                            # rules, server, database and deployment
 npx playwright install chromium                     # once
 npm run build && npm run e2e                        # the whole app in a browser
 ```
@@ -144,8 +144,10 @@ npm run build && npm run e2e                        # the whole app in a browser
 - One test checks the prices shown to the owner against what then happens in the factory.
 - The server tests use a real PostgreSQL and real WebSockets. One of them keeps cutting the database
   connections in the middle of saving and checks that no reading is lost.
+- The script that updates the live site runs against real git repositories, with Docker and GitHub faked: it
+  must wait for the tests, and keep the old version up when a build fails.
 - The browser tests cover the guided demo, a full repair, planned maintenance, the owner's rules, two people
-  sharing a factory, dropped connections, a phone in Portuguese, and accessibility.
+  sharing a factory, dropped connections, a full server, a phone in Portuguese, and accessibility.
 
 ## Built with
 

@@ -1,8 +1,20 @@
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { FastifyInstance } from 'fastify'
 import pg from 'pg'
-import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from 'vitest'
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  inject,
+  it,
+  onTestFinished,
+} from 'vitest'
 import { WebSocket } from 'ws'
+import { freePort } from '../../scripts/postgres.ts'
 import type { ClientMessage, PlantTokens, Reading, ServerMessage } from '../../shared/protocol.ts'
 import { buildApp, type AppOptions } from '../src/app.ts'
 import { Hub } from '../src/hub.ts'
@@ -288,4 +300,141 @@ it('limits how many factories one address can create', async () => {
     201, 201, 429,
   ])
   expect((await create('203.0.113.2')).status).toBe(201)
+})
+
+describe('limits', () => {
+  it('counts new factories and connections for each visitor, as the proxy names them', async () => {
+    await boot({ plantsPerMinute: 1, connectionsPerAddress: 1, addressHeader: 'x-visitor' })
+    const create = (visitor: string) =>
+      fetch(`http://127.0.0.1:${port}/api/plants`, {
+        method: 'POST',
+        headers: { 'x-visitor': visitor },
+      }).then((r) => r.status)
+    expect([await create('a'), await create('a'), await create('b')]).toEqual([201, 429, 201])
+
+    const first = await connect()
+    expect(await (await connect()).closed()).toBe(4001)
+    first.socket.close()
+    await first.closed()
+    const { operator } = JSON.parse(
+      (await app.inject({ method: 'POST', url: '/api/plants', headers: { 'x-visitor': 'c' } }))
+        .body,
+    ) as PlantTokens
+    await (await connect(operator)).snapshot()
+  })
+
+  it('lets ten people watch one factory', async () => {
+    await boot()
+    const { operator } = await createPlant()
+    for (let i = 0; i < 10; i++) await (await connect(operator)).snapshot()
+    expect(await (await connect(operator)).closed()).toBe(4001)
+  })
+})
+
+describe('housekeeping', () => {
+  const sql = async (query: string, values: unknown[] = []) => {
+    const client = new pg.Client(inject('databaseUrl'))
+    await client.connect()
+    try {
+      return (await client.query(query, values)).rows as Record<string, unknown>[]
+    } finally {
+      await client.end()
+    }
+  }
+
+  it('puts away a factory nobody watches, and the pause is no lost signal', async () => {
+    await boot()
+    now = Date.now()
+    const { operator } = await createPlant()
+    const viewer = await connect(operator)
+    await viewer.snapshot()
+    run(5)
+    viewer.socket.close()
+    await viewer.closed()
+    await sleep(50)
+    hub.tick(Date.now() + 10_000)
+    await sleep(50)
+    expect(hub.size).toBe(1) // a reload shouldn't close it
+    hub.tick(Date.now() + 21_000)
+    await viewer.wait(() => hub.size === 0)
+
+    const back = await connect(operator)
+    expect((await back.snapshot()).readings).toHaveLength(15 * 5)
+    now = Date.now() + 3_600_000
+    run(5)
+    const { incidents } = await back.update((m) => m.now === now)
+    expect(incidents).toEqual([])
+  })
+
+  it('deletes factories nobody opened for a day, and readings older than an hour', async () => {
+    await boot({ warmUp: 2 })
+    const [forgotten, recent] = [await createPlant(), await createPlant()]
+    const id = async (tokens: PlantTokens) => (await store.find(tokens.operator))?.id
+    const [forgottenId, recentId] = [await id(forgotten), await id(recent)]
+    await sql("UPDATE plants SET seen_at = now() - interval '25 hours' WHERE id = $1", [
+      forgottenId,
+    ])
+    await sql(
+      "UPDATE readings SET received_at = now() - interval '61 minutes' WHERE plant_id = $1 AND seq = 1",
+      [recentId],
+    )
+    await store.clean()
+    expect(await id(forgotten)).toBeUndefined()
+    const left = await sql('SELECT DISTINCT plant_id, seq FROM readings WHERE plant_id = ANY($1)', [
+      [forgottenId, recentId],
+    ])
+    expect(left).toEqual([{ plant_id: recentId, seq: 2 }])
+  })
+
+  it('tells whoever watches the server when the database is gone', async () => {
+    await boot()
+    const healthy = await app.inject('/api/health')
+    expect([healthy.statusCode, healthy.json()]).toEqual([200, { database: true, plants: 0 }])
+    const lost = new Store('postgres://nobody@127.0.0.1:1/none')
+    const other = await buildApp({ store: lost, hub })
+    const response = await other.inject('/api/health')
+    expect([response.statusCode, response.json()]).toEqual([503, { database: false, plants: 0 }])
+    await other.close()
+    await lost.close()
+  })
+})
+
+describe('the program', () => {
+  const start = (env: Record<string, string>) => {
+    const program = spawn(process.execPath, ['server/src/main.ts'], {
+      env: { PATH: process.env.PATH, ...env },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    onTestFinished(() => void program.kill('SIGKILL'))
+    return program
+  }
+
+  it('saves every factory before it stops', async () => {
+    await boot()
+    port = await freePort()
+    const program = start({ DATABASE_URL: inject('databaseUrl'), PORT: String(port) })
+    const exit = once(program, 'exit')
+    await once(program.stdout, 'data')
+    const tokens = await createPlant()
+    const operator = await connect(tokens.operator)
+    await operator.snapshot()
+    operator.send({ type: 'fault', machine: '1-filler', fault: 'jam' })
+    await operator.update((m) => m.events.length > 0)
+    program.kill('SIGTERM')
+    expect(await exit).toEqual([0, null])
+    expect(await operator.closed()).toBe(1012)
+
+    const saved = await store.load((await store.find(tokens.operator))!.id)
+    expect(saved!.events.length).toBeGreaterThan(0)
+  })
+
+  it('says what is missing instead of starting without a database', async () => {
+    const program = start({})
+    const [[message], [code]] = await Promise.all([
+      once(program.stderr, 'data') as Promise<[Buffer]>,
+      once(program, 'exit'),
+    ])
+    expect(String(message)).toContain('Set DATABASE_URL')
+    expect(code).toBe(1)
+  })
 })

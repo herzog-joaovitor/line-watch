@@ -17,7 +17,7 @@ WebSocket each.
 | [`web/src/`](../web/src)                                  | The interface                                           |
 
 `simulator`, `monitor`, `controller` and `plant` have no timers, sockets or database. Tests pass in the time, so hours
-of factory life run in milliseconds and always gives the same result.
+of factory life run in milliseconds and always give the same result.
 
 ## Time and speed
 

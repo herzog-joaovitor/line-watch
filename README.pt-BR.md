@@ -137,7 +137,7 @@ npm run dev     # http://localhost:5173
 ## Testes
 
 ```bash
-npm test                                            # regras, servidor e banco de dados
+npm test                                            # regras, servidor, banco de dados e publicação
 npx playwright install chromium                     # uma vez
 npm run build && npm run e2e                        # o app inteiro em um navegador
 ```
@@ -146,8 +146,11 @@ npm run build && npm run e2e                        # o app inteiro em um navega
 - Um teste compara os preços mostrados ao dono com o que depois acontece na fábrica.
 - Os testes do servidor usam PostgreSQL e WebSockets de verdade. Um deles corta as conexões com o banco no
   meio das gravações e confere que nenhuma leitura se perde.
+- O script que atualiza o site roda com repositórios git de verdade, com Docker e GitHub simulados: ele precisa
+  esperar os testes e manter a versão antiga no ar quando a nova não compila.
 - Os testes no navegador cobrem a demonstração guiada, um conserto completo, a manutenção planejada, as regras
-  do dono, duas pessoas na mesma fábrica, quedas de conexão, um celular em português e acessibilidade.
+  do dono, duas pessoas na mesma fábrica, quedas de conexão, um servidor lotado, um celular em português
+  e acessibilidade.
 
 ## Feito com
 

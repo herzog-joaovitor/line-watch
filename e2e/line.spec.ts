@@ -151,6 +151,19 @@ test('says so when an invitation no longer works', async ({ page }) => {
   )
 })
 
+test('says when to try again, and does', async ({ page }) => {
+  await page.route('/api/plants', (route) => route.fulfill({ status: 429 }), { times: 1 })
+  await page.goto('/')
+  await expect(heading(page)).toHaveText(
+    'Too many new factories from this network. Try again in a minute.',
+  )
+  await page.routeWebSocket('/api/live', (socket) => socket.close({ code: 4001 }))
+  await button(page, 'Try again').click()
+  await expect(heading(page)).toHaveText(
+    'All factories are in use right now. Try again in a few minutes.',
+  )
+})
+
 test('works without 3D graphics', async ({ page }) => {
   await page.addInitScript(() => {
     HTMLCanvasElement.prototype.getContext = () => null
