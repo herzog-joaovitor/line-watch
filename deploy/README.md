@@ -29,18 +29,22 @@ which the tunnel uses.
    ```
 
 The script makes up a database password, asks for the tunnel token, saves both in `deploy/.env` (which only
-your user can read) and starts everything. Running it again is safe: it only asks for what is missing.
+your user can read), starts everything and turns on [automatic updates](#updating-by-itself), which asks for
+`sudo`. Running it again is safe: it only asks for what is missing.
+
+It can also run without questions, for example from another script: put the token in `TUNNEL_TOKEN`. Its tests
+are in `setup.test.ts`, and CI starts this Compose file, without the tunnel, on every push.
 
 ## Updating by itself
 
-Run this once on the server, and every commit on `main` goes live by itself a few minutes after its tests
-pass on GitHub:
+Every commit on `main` goes live by itself a few minutes after its tests pass on GitHub. The setup script turns
+this on, and so does:
 
 ```bash
 ./line-watch/deploy/auto-update.sh --install
 ```
 
-It adds a systemd timer that checks every two minutes, so it asks for `sudo`. A commit whose tests fail is
+It adds a systemd timer that checks every two minutes, so it needs `sudo`. A commit whose tests fail is
 never put online. `journalctl -u line-watch-update` shows what it did, and
 `sudo systemctl disable --now line-watch-update.timer` stops it.
 

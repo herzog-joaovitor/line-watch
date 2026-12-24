@@ -58,5 +58,9 @@ jobs:
         run: |
           curl --fail --silent localhost:8080/ | grep -q 'Line Watch'
           curl --fail --silent -X POST localhost:8080/api/plants | grep -q operator
+      - name: The server's setup starts too
+        working-directory: deploy
+        env: { DB_PASSWORD: test, TUNNEL_TOKEN: test }
+        run: docker compose up --build --detach --wait --wait-timeout 120 app || { docker compose logs; exit 1; }
       - if: failure()
         run: docker compose logs
