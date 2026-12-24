@@ -6,14 +6,14 @@ import {
   MACHINE_IDS,
   type Command,
   type PlantEvent,
-  type PlantTokens,
+  type PlantKey,
   type ServerMessage,
 } from '../shared/protocol.ts'
 import { startPostgres } from './postgres.ts'
 
 // `npm run load -- [factories] [seconds]`. Fills the server with factories, two people watching each
 // one. In every factory the operator keeps breaking and repairing machines, and we measure how long
-// each action takes to reach the manager's screen. Then it checks that no reading was lost.
+// each action takes to reach the other screen. Then it checks that no reading was lost.
 
 const FACTORIES = Number(process.argv[2] ?? 200)
 const SECONDS = Number(process.argv[3] ?? 40)
@@ -35,7 +35,7 @@ const server = spawn(process.execPath, ['server/src/main.ts'], {
 })
 while (!(await fetch(`${base}/api/health`).catch(() => null))?.ok) await sleep(200)
 
-const reaction: number[] = [] // from the operator's click to the manager's screen
+const reaction: number[] = [] // from the operator's click to the other screen
 const delivery: number[] = [] // from the server's tick to the screen
 let messages = 0
 let dropped = 0
@@ -59,20 +59,20 @@ function connect(token: string, onMessage: (message: ServerMessage) => void) {
 
 async function factory(index: number): Promise<WebSocket[]> {
   const response = await fetch(`${base}/api/plants`, { method: 'POST' })
-  const tokens = (await response.json()) as PlantTokens
+  const { token } = (await response.json()) as PlantKey
   const waiting = new Map<PlantEvent['type'], () => void>()
-  const operator = connect(tokens.operator, (message) => {
+  const operator = connect(token, (message) => {
     if (message.type === 'update' && running) delivery.push(Date.now() - message.now)
   })
   const seen: PlantEvent[] = []
-  const manager = connect(tokens.manager, (message) => {
+  const other = connect(token, (message) => {
     if (message.type !== 'update') return
     for (const event of message.events) {
       seen.push(event)
       waiting.get(event.type)?.()
     }
   })
-  await Promise.all([operator.joined, manager.joined])
+  await Promise.all([operator.joined, other.joined])
 
   const reaches = (type: PlantEvent['type']) =>
     new Promise<void>((resolve) => waiting.set(type, resolve))
@@ -99,7 +99,7 @@ async function factory(index: number): Promise<WebSocket[]> {
       await resolved
     }
   })()
-  return [operator.socket, manager.socket]
+  return [operator.socket, other.socket]
 }
 
 const usage = () => {

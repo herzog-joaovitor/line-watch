@@ -41,32 +41,25 @@ const en = {
   noSignalFor: (s: string) => `No signal for ${s}`,
   metrics: { temperature: 'Temperature', vibration: 'Vibration' } satisfies Record<Metric, string>,
   units: { temperature: '°C', vibration: 'mm/s' } satisfies Record<Metric, string>,
-  role: { label: 'View as', operator: 'Operator', manager: 'Manager' },
-  viewers: (n: number) => `${n} screens connected`,
-  invite: 'Open on another screen',
-  inviteHelp: 'This link opens the same factory as an operator. Try it on your phone.',
-  copy: 'Copy link',
-  copied: 'Link copied',
   close: 'Close',
   connecting: 'Starting your factory',
   reconnecting: 'Connection lost. Reconnecting. The factory keeps its place.',
   busy: 'All factories are in use right now. Try again in a few minutes.',
   limited: 'Too many new factories from this network. Try again in a minute.',
-  closed: 'This factory has closed. They are cleared after a day without visitors.',
-  startOwn: 'Start my own',
   tryAgain: 'Try again',
 
   calm: 'When a machine fails, Line Watch keeps production moving.',
   calmHelp:
     'It moves the work to the healthy lines, speeds them up within safe limits, and shows what that saves. This factory is simulated, so go ahead and break it.',
   watchDemo: 'Show me a failure',
+  breakYourself: 'Or break something yourself',
   stopDemo: 'Stop the demo',
   demoNote: 'The demo answers and repairs this by itself.',
   time: 'Time runs 60 times faster here: one second is one minute in the factory.',
   after: 'Fixed, and production is back on plan.',
   afterNoCatchUp: 'Fixed. All lines are running again.',
   afterHelp: (cost: string, without: string) =>
-    `This failure cost ${cost}. Without moving the work, it would have cost ${without}.`,
+    `This failure cost ${cost}. In a regular factory it would have cost ${without}.`,
   readReport: 'Read the report',
   suspicious: 'Something may be wrong.',
   watching:
@@ -84,14 +77,6 @@ const en = {
     jam: (m: string) => `Jam the ${m}`,
     signal: (m: string) => `Cut the ${m} signal`,
   } satisfies Record<Fault | 'signal', (m: string) => string>,
-  breakShort: {
-    overheat: 'Overheat it',
-    bearing: 'Wear out its bearing',
-    jam: 'Jam it',
-    signal: 'Cut its signal',
-  } satisfies Record<Fault | 'signal', string>,
-  breakThis: 'Break this machine',
-  alreadyBroken: 'This machine already has a fault. Repair it first.',
 
   problem: {
     temperature: (m: string) => `The ${m} is overheating.`,
@@ -118,36 +103,55 @@ const en = {
       'Start the repair when you are ready. The line is emptied first, so nothing in it is spoiled.',
     acknowledgedSignal: 'Reconnect it. It has been saving its readings meanwhile.',
     repairing: 'Repairing. The incident closes when the readings are back to normal.',
-    managerOpen: 'Choose who goes. Only an operator can acknowledge and repair.',
-    managerWait: 'The operator is on it.',
   },
   acknowledge: 'Acknowledge',
   repair: 'Repair',
   reconnect: 'Reconnect',
-  assign: (who: string) => `Send ${who}`,
-  assignedTo: (who: string) => `${who} is on the way`,
-  beOperator: 'Switch to operator',
   moreProblems: (n: number) => (n === 1 ? 'and 1 more problem' : `and ${n} more problems`),
 
-  rate: 'Bottles a minute',
-  ofPlan: (plan: number) => `of ${plan} planned`,
+  rate: (plan: number) => `Bottles a minute, of ${plan} planned`,
+  regular: (value: string) => `Regular factory: ${value}`,
+  regularBehind: (n: string) => `Regular factory: ${n} behind`,
   behind: 'Behind plan',
   ahead: 'Ahead of plan',
-  bottles: 'bottles',
-  savedSoFar: 'Saved so far',
+  lostSoFar: 'Money lost so far',
 
   limit: 'Limit',
-  limitOf: (metric: string) => `${metric} limit`,
   raise: 'Raise',
   lower: 'Lower',
-  managerLimits: 'Only a manager can change the limits.',
+  machinesTitle: 'Pick a machine and break it',
+  machinesHelp:
+    'Bottles pass the machines from left to right. The bar under a machine is empty when it is running normally, and full when it sets off the alarm.',
+  sensors: (machine: string) => `${machine}: what its sensors say`,
+  breakThis: 'What should go wrong?',
+  breakMore: 'Make it worse?',
+  inService: 'Its line is stopped for work. Wait until it is running again.',
+  troubles: {
+    overheat: ['Overheat it', 'The cooling fails and it gets hotter by the minute.'],
+    bearing: ['Wear out its bearing', 'It shakes more and more, and can only run slowly.'],
+    jam: ['Jam it', 'It stops at once, and the machines around it have to wait.'],
+    signal: ['Cut its signal', 'It keeps working, but Line Watch can’t see it any more.'],
+  } satisfies Record<Fault | 'signal', [string, string]> as Record<
+    Fault | 'signal',
+    [string, string]
+  >,
+  chooseMetric: 'Reading to look at',
+  meaning: {
+    temperature: 'Heat rises when the cooling fails. Too hot, and the machine shuts itself down.',
+    vibration: 'Shaking grows when a bearing wears out. The machine then has to run slowly.',
+  } satisfies Record<Metric, string>,
+  usual: (now: string, usual: string, limit: string) =>
+    `Now ${now}. Usually ${usual}, and the alarm goes off at ${limit}.`,
   now: 'now',
   minutesAgo: (m: number) => `${m} min ago`,
   chartLabel: (metric: string, value: string, limit: string) =>
     `${metric} over the last two hours. Now ${value}, limit ${limit}.`,
 
-  incidents: 'Incidents',
-  noIncidents: 'No incidents yet.',
+  incidents: 'What each failure cost',
+  noIncidents:
+    'Nothing has failed yet. Each failure is listed here with what it cost, and what it would have cost in a regular factory.',
+  incidentCost: (cost: string, without: string) => `Lost ${cost}. A regular factory: ${without}.`,
+  incidentSignal: 'No bottles lost. Only the readings stopped.',
   status: {
     open: 'Needs an answer',
     acknowledged: 'Acknowledged',
@@ -156,8 +160,8 @@ const en = {
   } satisfies Record<Incident['status'], string>,
   report: 'Report',
   show: 'Show',
-  log: 'What happened',
-  actors: { operator: 'Operator', manager: 'Manager', visitor: 'Visitor', system: 'Line Watch' },
+  log: 'Everything that happened, minute by minute',
+  actors: { operator: 'Operator', visitor: 'Visitor', system: 'Line Watch' },
 
   reportTitle: (n: number) => `Incident ${n}`,
   reportNote: 'Written by code from the recorded data, without AI.',
@@ -167,9 +171,6 @@ const en = {
   timeline: 'Timeline',
   readingsAround: (m: string) => `${m} readings around the incident`,
   readingsFailed: 'The readings are no longer stored. They are kept for an hour.',
-  signOff: 'Sign off',
-  signedOff: 'Signed off by the manager',
-  signOffHelp: 'A manager signs off finished incidents.',
   print: 'Print',
 
   line: (n: number) => `Line ${n}`,
@@ -186,7 +187,11 @@ const en = {
     service: 'Stopped for repair',
     stopped: 'Stopped, gets no bottles',
   } satisfies Record<Condition, string>,
-  speedOf: (max: number) => `of ${max} bottles a minute`,
+  speed: 'bottles a minute',
+  fromNormal: (by: number) =>
+    by === 0 ? 'Normal speed' : by > 0 ? `${by} above normal` : `${-by} below normal`,
+  normalMark: (n: number) => `normal ${n}`,
+  maxMark: (n: number) => `max ${n}`,
 
   reasons: {
     normal: () => 'Every line is back to its normal speed.',
@@ -203,15 +208,29 @@ const en = {
   planShort: (n: number, plan: number) => `${n} of the ${plan} bottles planned each minute.`,
 
   value: {
-    title: 'What moving the work saves',
-    without: 'Lost without Line Watch',
-    with: 'Lost with Line Watch',
-    saved: 'Saved',
-    how: 'A twin of this factory gets the same failures and repairs at the same moments, but keeps every line at its normal speed. The difference is the saving.',
-    here: 'Bottles a minute, with Line Watch',
-    twin: 'Without it',
+    title: 'Compared with a regular factory',
+    intro:
+      'Next to yours runs a regular factory with the same failures and repairs at the same moments. There, nobody slows a hot machine, empties a line before a repair or speeds up the other lines.',
+    same: 'Nothing has been lost yet, so both are the same. Break a machine and watch them pull apart.',
+    lost: 'Money lost to failures',
+    without: 'Regular factory',
+    with: 'With Line Watch',
+    made: (short: string, scrapped: string) =>
+      `${short} bottles short of the plan, ${scrapped} thrown away`,
+    saved: 'Saved by Line Watch',
+    output: 'Bottles made each minute',
+    at: (when: string, here: string, twin: string) =>
+      `${when}: ${here} with Line Watch, ${twin} regular`,
+    plan: (n: number) => `plan ${n}`,
     chart: (here: string, twin: string) =>
-      `Bottles made each minute over the last two hours. Now ${here} with Line Watch and ${twin} without it.`,
+      `Bottles made each minute over the last two hours. Now ${here} with Line Watch and ${twin} in a regular factory.`,
+    basisTitle: 'How is this calculated?',
+    basis: [
+      'A bottle the plan expected but nobody made loses R$2.40. A bottle thrown away loses R$0.90 of material.',
+      'Each line normally makes 40 bottles a minute. The machines are built for up to 48, and Line Watch only uses that gap when something is wrong.',
+      'A repair takes 20 minutes in both factories.',
+      'This is a simulation. In a real factory people may move some work by hand, so the saving would be smaller.',
+    ],
   },
   options: {
     now: (line: number) => `Ways to handle line ${line}, and what each one loses`,
@@ -223,7 +242,7 @@ const en = {
       wait: 'Run slowly for an hour, then repair',
     } satisfies Record<OptionId, string>,
     notes: {
-      nothing: 'The missing bottles are never made.',
+      nothing: 'What a regular factory does. The missing bottles are never made.',
       share: 'Most of the work moves, the rest is lost.',
       catch_up: 'What is missing is made after the repair.',
       wait: 'More rejected bottles, and it may still fail.',
@@ -245,11 +264,9 @@ const en = {
     maxSpeed: 'Fastest speed allowed',
     maxSpeedHelp: (normal: number, rated: number) =>
       `Normal is ${normal}. The machines are built for up to ${rated}, and it never goes past that.`,
-    managerOnly: 'Only a manager can change these.',
-    beManager: 'Switch to manager',
   },
   how: {
-    title: 'How it keeps production moving',
+    title: 'How does Line Watch react to a failure?',
     steps: [
       [
         'Notice',
@@ -297,32 +314,25 @@ const pt: Words = {
   noSignalFor: (s) => `Sem sinal há ${s}`,
   metrics: { temperature: 'Temperatura', vibration: 'Vibração' },
   units: { temperature: '°C', vibration: 'mm/s' },
-  role: { label: 'Ver como', operator: 'Operador', manager: 'Gestor' },
-  viewers: (n) => `${n} telas conectadas`,
-  invite: 'Abrir em outra tela',
-  inviteHelp: 'Este link abre a mesma fábrica como operador. Experimente no celular.',
-  copy: 'Copiar link',
-  copied: 'Link copiado',
   close: 'Fechar',
   connecting: 'Ligando a sua fábrica',
   reconnecting: 'Conexão perdida. Reconectando. A fábrica continua de onde parou.',
   busy: 'Todas as fábricas estão em uso. Tente de novo em alguns minutos.',
   limited: 'Muitas fábricas novas nesta rede. Tente de novo em um minuto.',
-  closed: 'Esta fábrica fechou. Elas são apagadas após um dia sem visitas.',
-  startOwn: 'Abrir a minha',
   tryAgain: 'Tentar de novo',
 
   calm: 'Quando uma máquina falha, o Line Watch mantém a produção.',
   calmHelp:
     'Ele passa o trabalho para as linhas boas, acelera cada uma dentro de limites seguros e mostra quanto isso economiza. Esta fábrica é simulada, então pode quebrar.',
   watchDemo: 'Mostrar uma falha',
+  breakYourself: 'Ou quebre algo você mesmo',
   stopDemo: 'Parar a demonstração',
   demoNote: 'A demonstração responde e conserta sozinha.',
   time: 'Aqui o tempo passa 60 vezes mais rápido: um segundo é um minuto na fábrica.',
   after: 'Resolvido, e a produção voltou ao plano.',
   afterNoCatchUp: 'Resolvido. Todas as linhas voltaram a funcionar.',
   afterHelp: (cost, without) =>
-    `Esta falha custou ${cost}. Sem passar o trabalho para as outras linhas, teria custado ${without}.`,
+    `Esta falha custou ${cost}. Em uma fábrica comum, teria custado ${without}.`,
   readReport: 'Ler o relatório',
   suspicious: 'Pode haver um problema.',
   watching:
@@ -340,14 +350,6 @@ const pt: Words = {
     jam: (m) => `Travar a ${m}`,
     signal: (m) => `Cortar o sinal da ${m}`,
   },
-  breakShort: {
-    overheat: 'Superaquecer',
-    bearing: 'Gastar o rolamento',
-    jam: 'Travar',
-    signal: 'Cortar o sinal',
-  },
-  breakThis: 'Quebrar esta máquina',
-  alreadyBroken: 'Esta máquina já tem um defeito. Conserte primeiro.',
 
   problem: {
     temperature: (m) => `A ${m} está superaquecendo.`,
@@ -373,36 +375,52 @@ const pt: Words = {
       'Comece o conserto quando quiser. A linha é esvaziada antes, para não estragar nada.',
     acknowledgedSignal: 'Reconecte. Ela guardou as leituras enquanto isso.',
     repairing: 'Consertando. O incidente fecha quando as leituras voltarem ao normal.',
-    managerOpen: 'Escolha quem vai. Só um operador pode assumir e consertar.',
-    managerWait: 'O operador está cuidando disso.',
   },
   acknowledge: 'Assumir',
   repair: 'Consertar',
   reconnect: 'Reconectar',
-  assign: (who) => `Enviar ${who}`,
-  assignedTo: (who) => `${who} está a caminho`,
-  beOperator: 'Mudar para operador',
   moreProblems: (n) => (n === 1 ? 'e mais 1 problema' : `e mais ${n} problemas`),
 
-  rate: 'Garrafas por minuto',
-  ofPlan: (plan) => `de ${plan} planejadas`,
+  rate: (plan) => `Garrafas por minuto, de ${plan} planejadas`,
+  regular: (value) => `Fábrica comum: ${value}`,
+  regularBehind: (n) => `Fábrica comum: ${n} atrás`,
   behind: 'Atrás do plano',
   ahead: 'À frente do plano',
-  bottles: 'garrafas',
-  savedSoFar: 'Economia até agora',
+  lostSoFar: 'Dinheiro perdido até agora',
 
   limit: 'Limite',
-  limitOf: (metric) => `Limite de ${metric.toLowerCase()}`,
   raise: 'Aumentar',
   lower: 'Diminuir',
-  managerLimits: 'Só um gestor pode mudar os limites.',
+  machinesTitle: 'Escolha uma máquina e quebre',
+  machinesHelp:
+    'As garrafas passam pelas máquinas da esquerda para a direita. A barra embaixo da máquina fica vazia quando ela funciona normalmente, e cheia quando dispara o alarme.',
+  sensors: (machine) => `${machine}: o que os sensores dizem`,
+  breakThis: 'O que deve dar errado?',
+  breakMore: 'Piorar a situação?',
+  inService: 'A linha dela está parada para um serviço. Espere voltar a funcionar.',
+  troubles: {
+    overheat: ['Superaquecer', 'O resfriamento falha e ela esquenta a cada minuto.'],
+    bearing: ['Gastar o rolamento', 'Ela vibra cada vez mais e só consegue andar devagar.'],
+    jam: ['Travar', 'Ela para na hora, e as máquinas em volta têm de esperar.'],
+    signal: ['Cortar o sinal', 'Ela continua trabalhando, mas o Line Watch não a enxerga mais.'],
+  },
+  chooseMetric: 'Leitura para ver',
+  meaning: {
+    temperature: 'O calor sobe quando o resfriamento falha. Quente demais, a máquina se desliga.',
+    vibration: 'A vibração cresce quando um rolamento gasta. A máquina passa a funcionar devagar.',
+  },
+  usual: (now, usual, limit) =>
+    `Agora ${now}. O normal é ${usual}, e o alarme dispara em ${limit}.`,
   now: 'agora',
   minutesAgo: (m) => `há ${m} min`,
   chartLabel: (metric, value, limit) =>
     `${metric} nas últimas duas horas. Agora ${value}, limite ${limit}.`,
 
-  incidents: 'Incidentes',
-  noIncidents: 'Nenhum incidente ainda.',
+  incidents: 'Quanto custou cada falha',
+  noIncidents:
+    'Nada falhou ainda. Cada falha aparece aqui com o que custou, e com o que teria custado em uma fábrica comum.',
+  incidentCost: (cost, without) => `Perdeu ${cost}. Uma fábrica comum: ${without}.`,
+  incidentSignal: 'Nenhuma garrafa perdida. Só as leituras pararam.',
   status: {
     open: 'Precisa de resposta',
     acknowledged: 'Assumido',
@@ -411,8 +429,8 @@ const pt: Words = {
   },
   report: 'Relatório',
   show: 'Mostrar',
-  log: 'O que aconteceu',
-  actors: { operator: 'Operador', manager: 'Gestor', visitor: 'Visitante', system: 'Line Watch' },
+  log: 'Tudo o que aconteceu, minuto a minuto',
+  actors: { operator: 'Operador', visitor: 'Visitante', system: 'Line Watch' },
 
   reportTitle: (n) => `Incidente ${n}`,
   reportNote: 'Escrito por código a partir dos dados gravados, sem IA.',
@@ -422,9 +440,6 @@ const pt: Words = {
   timeline: 'Linha do tempo',
   readingsAround: (m) => `Leituras da ${m} em torno do incidente`,
   readingsFailed: 'As leituras não estão mais guardadas. Elas ficam por uma hora.',
-  signOff: 'Aprovar',
-  signedOff: 'Aprovado pelo gestor',
-  signOffHelp: 'Um gestor aprova os incidentes concluídos.',
   print: 'Imprimir',
 
   line: (n) => `Linha ${n}`,
@@ -440,7 +455,11 @@ const pt: Words = {
     service: 'Parada para conserto',
     stopped: 'Parada, não recebe garrafas',
   },
-  speedOf: (max) => `de ${max} garrafas por minuto`,
+  speed: 'garrafas por minuto',
+  fromNormal: (by) =>
+    by === 0 ? 'Velocidade normal' : by > 0 ? `${by} acima do normal` : `${-by} abaixo do normal`,
+  normalMark: (n) => `normal ${n}`,
+  maxMark: (n) => `máx. ${n}`,
 
   reasons: {
     normal: () => 'Todas as linhas voltaram à velocidade normal.',
@@ -457,15 +476,27 @@ const pt: Words = {
   planShort: (n, plan) => `${n} das ${plan} garrafas planejadas por minuto.`,
 
   value: {
-    title: 'Quanto se economiza passando o trabalho',
-    without: 'Perda sem o Line Watch',
-    with: 'Perda com o Line Watch',
-    saved: 'Economia',
-    how: 'Uma gêmea desta fábrica sofre as mesmas falhas e consertos nos mesmos momentos, mas mantém cada linha na velocidade normal. A diferença é a economia.',
-    here: 'Garrafas por minuto, com o Line Watch',
-    twin: 'Sem ele',
+    title: 'Comparação com uma fábrica comum',
+    intro:
+      'Ao lado da sua funciona uma fábrica comum, com as mesmas falhas e consertos nos mesmos momentos. Lá, ninguém desacelera uma máquina quente, esvazia a linha antes do conserto ou acelera as outras linhas.',
+    same: 'Nada foi perdido ainda, então as duas estão iguais. Quebre uma máquina e veja a diferença aparecer.',
+    lost: 'Dinheiro perdido com falhas',
+    without: 'Fábrica comum',
+    with: 'Com o Line Watch',
+    made: (short, scrapped) => `${short} garrafas a menos que o plano, ${scrapped} jogadas fora`,
+    saved: 'Economia com o Line Watch',
+    output: 'Garrafas feitas por minuto',
+    at: (when, here, twin) => `${when}: ${here} com o Line Watch, ${twin} na comum`,
+    plan: (n) => `plano ${n}`,
     chart: (here, twin) =>
-      `Garrafas feitas por minuto nas últimas duas horas. Agora ${here} com o Line Watch e ${twin} sem ele.`,
+      `Garrafas feitas por minuto nas últimas duas horas. Agora ${here} com o Line Watch e ${twin} em uma fábrica comum.`,
+    basisTitle: 'Como isso é calculado?',
+    basis: [
+      'Uma garrafa planejada que ninguém fez perde R$ 2,40. Uma garrafa jogada fora perde R$ 0,90 de material.',
+      'Cada linha faz normalmente 40 garrafas por minuto. As máquinas foram feitas para até 48, e o Line Watch só usa essa folga quando algo está errado.',
+      'Um conserto leva 20 minutos nas duas fábricas.',
+      'Isto é uma simulação. Em uma fábrica real, as pessoas podem passar parte do trabalho à mão, então a economia seria menor.',
+    ],
   },
   options: {
     now: (line) => `Formas de lidar com a linha ${line}, e quanto cada uma perde`,
@@ -477,7 +508,7 @@ const pt: Words = {
       wait: 'Seguir devagar por uma hora e então consertar',
     },
     notes: {
-      nothing: 'As garrafas que faltam nunca são feitas.',
+      nothing: 'O que uma fábrica comum faz. As garrafas que faltam nunca são feitas.',
       share: 'A maior parte do trabalho muda de linha, o resto se perde.',
       catch_up: 'O que falta é feito depois do conserto.',
       wait: 'Mais garrafas rejeitadas, e ainda pode falhar.',
@@ -499,11 +530,9 @@ const pt: Words = {
     maxSpeed: 'Velocidade máxima permitida',
     maxSpeedHelp: (normal, rated) =>
       `O normal é ${normal}. As máquinas foram feitas para até ${rated}, e ele nunca passa disso.`,
-    managerOnly: 'Só um gestor pode mudar isto.',
-    beManager: 'Mudar para gestor',
   },
   how: {
-    title: 'Como a produção continua',
+    title: 'Como o Line Watch reage a uma falha?',
     steps: [
       [
         'Perceber',
@@ -590,7 +619,7 @@ export function explain({ reason, line, speeds }: Decision, { lang, t }: Text): 
 
 /** One line of the log, as a sentence. */
 export function describe(event: PlantEvent, text: Text): string {
-  const { lang, t, name, label, number } = text
+  const { lang, t, name, label } = text
   const english = lang === 'en'
   switch (event.type) {
     case 'started':
@@ -615,8 +644,6 @@ export function describe(event: PlantEvent, text: Text): string {
         : `Alarme: ${t.problem[event.kind](name(event.machine))}`
     case 'acknowledged':
       return english ? 'Acknowledged the alarm.' : 'Assumiu o alarme.'
-    case 'assigned':
-      return english ? `Sent ${event.to}.` : `Enviou ${event.to}.`
     case 'repair_started':
       return english
         ? `Started working on the ${name(event.machine)}.`
@@ -628,8 +655,6 @@ export function describe(event: PlantEvent, text: Text): string {
           : `O sinal voltou. ${event.recovered} leituras recuperadas.`
       }
       return english ? 'Back to normal.' : 'De volta ao normal.'
-    case 'signed_off':
-      return english ? 'Signed off the report.' : 'Aprovou o relatório.'
     case 'decision':
       return explain(event, text)
     case 'policy': {
@@ -650,15 +675,6 @@ export function describe(event: PlantEvent, text: Text): string {
         done: ['Maintenance finished', 'Manutenção concluída'],
       }[event.step]
       return `${t.line(event.line)}: ${steps[english ? 0 : 1]!.replace(/^./, (c) => c.toLowerCase())}.`
-    }
-    case 'limit': {
-      const unit = t.units[event.metric]
-      const digits = event.metric === 'vibration' ? 1 : 0
-      const [from, to] = [number(event.from, digits), number(event.to, digits)]
-      const what = `${label(event.machine)}, ${t.limitOf(t.metrics[event.metric]).toLowerCase()}`
-      return english
-        ? `${what}: ${from} to ${to} ${unit}.`
-        : `${what}: de ${from} para ${to} ${unit}.`
     }
   }
 }

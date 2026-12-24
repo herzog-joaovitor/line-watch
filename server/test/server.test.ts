@@ -15,7 +15,7 @@ import {
 } from 'vitest'
 import { WebSocket } from 'ws'
 import { freePort } from '../../scripts/postgres.ts'
-import type { ClientMessage, PlantTokens, Reading, ServerMessage } from '../../shared/protocol.ts'
+import type { ClientMessage, PlantKey, Reading, ServerMessage } from '../../shared/protocol.ts'
 import { buildApp, type AppOptions } from '../src/app.ts'
 import { Hub } from '../src/hub.ts'
 import { Store } from '../src/store.ts'
@@ -51,7 +51,7 @@ function run(seconds: number) {
 const createPlant = async () =>
   (await (
     await fetch(`http://127.0.0.1:${port}/api/plants`, { method: 'POST' })
-  ).json()) as PlantTokens
+  ).json()) as PlantKey
 
 async function connect(token?: string) {
   const socket = new WebSocket(`ws://127.0.0.1:${port}/api/live`)
@@ -87,8 +87,8 @@ afterEach(shutDown)
 describe('live connection', () => {
   it('opens a new factory with two quiet hours already on its charts', async () => {
     await boot({ warmUp: 120 })
-    const { operator } = await createPlant()
-    const snapshot = await (await connect(operator)).snapshot()
+    const { token } = await createPlant()
+    const snapshot = await (await connect(token)).snapshot()
     expect(snapshot.readings).toHaveLength(15 * 120)
     expect(snapshot.incidents).toEqual([])
     expect(snapshot.stats).toMatchObject({ rates: [40, 40, 40], cost: 0 })
@@ -97,37 +97,25 @@ describe('live connection', () => {
   it('shows an action by one person to everyone watching', async () => {
     await boot()
     now = Date.now()
-    const tokens = await createPlant()
-    const operator = await connect(tokens.operator)
-    const manager = await connect(tokens.manager)
-    expect((await operator.snapshot()).role).toBe('operator')
-    expect((await manager.snapshot()).role).toBe('manager')
+    const { token } = await createPlant()
+    const one = await connect(token)
+    const other = await connect(token)
+    await Promise.all([one.snapshot(), other.snapshot()])
 
-    operator.send({ type: 'fault', machine: '1-labeler', fault: 'jam' })
-    await manager.update((m) => m.events.some((e) => e.type === 'fault'))
+    one.send({ type: 'fault', machine: '1-labeler', fault: 'jam' })
+    await other.update((m) => m.events.some((e) => e.type === 'fault'))
     run(4)
-    const opened = await manager.update((m) => m.incidents.length > 0)
-    manager.send({ type: 'assign', incident: opened.incidents[0]!.id, to: 'Carla' })
-    await operator.update((m) => m.incidents.some((i) => i.assignee === 'Carla'))
-  })
-
-  it('checks permissions on the server', async () => {
-    await boot()
-    const { operator } = await createPlant()
-    const client = await connect(operator)
-    await client.snapshot()
-    client.send({ type: 'limit', machine: '1-filler', metric: 'temperature', value: 60 })
-    await client.wait(() =>
-      client.messages.some((m) => m.type === 'error' && m.error === 'forbidden'),
-    )
+    const opened = await other.update((m) => m.incidents.length > 0)
+    other.send({ type: 'acknowledge', incident: opened.incidents[0]!.id })
+    await one.update((m) => m.incidents.some((i) => i.status === 'acknowledged'))
   })
 
   it('keeps factories apart', async () => {
     await boot()
     now = Date.now()
     const [mine, other] = await Promise.all([createPlant(), createPlant()])
-    const a = await connect(mine.operator)
-    const b = await connect(other.operator)
+    const a = await connect(mine.token)
+    const b = await connect(other.token)
     await Promise.all([a.snapshot(), b.snapshot()])
     a.send({ type: 'fault', machine: '1-filler', fault: 'jam' })
     await a.update((m) => m.events.some((e) => e.type === 'fault'))
@@ -142,8 +130,8 @@ describe('live connection', () => {
     const stranger = await connect('x'.repeat(32))
     expect(await stranger.closed()).toBe(4000)
 
-    const { operator } = await createPlant()
-    const client = await connect(operator)
+    const { token } = await createPlant()
+    const client = await connect(token)
     await client.snapshot()
     client.socket.send('not json')
     client.socket.send(JSON.stringify({ type: 'fault', machine: 'reactor', fault: 'jam' }))
@@ -158,8 +146,8 @@ describe('live connection', () => {
   it('says it is busy instead of slowing down for everyone', async () => {
     await boot({ maxPlants: 1 })
     const [first, second] = [await createPlant(), await createPlant()]
-    await (await connect(first.operator)).snapshot()
-    expect(await (await connect(second.operator)).closed()).toBe(4001)
+    await (await connect(first.token)).snapshot()
+    expect(await (await connect(second.token)).closed()).toBe(4001)
   })
 })
 
@@ -167,8 +155,8 @@ describe('storage', () => {
   it('picks up where it left off after a restart', async () => {
     await boot()
     now = Date.now()
-    const { operator } = await createPlant()
-    let client = await connect(operator)
+    const { token } = await createPlant()
+    let client = await connect(token)
     await client.snapshot()
     client.send({ type: 'fault', machine: '1-capper', fault: 'jam' })
     await client.update((m) => m.events.some((e) => e.type === 'fault'))
@@ -176,7 +164,7 @@ describe('storage', () => {
     await shutDown()
 
     await boot()
-    client = await connect(operator)
+    client = await connect(token)
     const restored = await client.snapshot()
     expect(restored.readings).toHaveLength(15 * 8)
     expect(restored.incidents).toMatchObject([{ machine: '1-capper', status: 'open' }])
@@ -191,20 +179,20 @@ describe('storage', () => {
 
   it('gives a new factory to somebody whose saved one is from an older version', async () => {
     await boot()
-    const { operator } = await createPlant()
+    const { token } = await createPlant()
     const admin = new pg.Client(inject('databaseUrl'))
     await admin.connect()
-    const { id } = (await store.find(operator))!
+    const { id } = (await store.find(token))!
     await admin.query("UPDATE plants SET state = state - 'version' WHERE id = $1", [id])
     await admin.end()
-    expect(await (await connect(operator)).closed()).toBe(4000)
+    expect(await (await connect(token)).closed()).toBe(4000)
   })
 
   it('keeps going without the database and saves everything once it is back', async () => {
     await boot()
     now = Date.now()
-    const { operator } = await createPlant()
-    const client = await connect(operator)
+    const { token } = await createPlant()
+    const client = await connect(token)
     await client.snapshot()
     const save = store.save.bind(store)
     store.save = () => Promise.reject(new Error('database is down'))
@@ -220,7 +208,7 @@ describe('storage', () => {
     await sleep(20)
     run(1)
     await hub.stop()
-    const found = await store.find(operator)
+    const found = await store.find(token)
     const rows = await store.readingsBetween(found!.id, '1-filler', now - 60_000, now + 1)
     expect(rows.map((r) => r.seq)).toEqual([1, 2, 3, 4, 5, 6])
   })
@@ -228,8 +216,8 @@ describe('storage', () => {
   it('survives database connections being cut in the middle of saving', async () => {
     await boot()
     now = Date.now()
-    const { operator } = await createPlant()
-    const client = await connect(operator)
+    const { token } = await createPlant()
+    const client = await connect(token)
     await client.snapshot()
     const quiet = console.error
     console.error = () => {}
@@ -252,7 +240,7 @@ describe('storage', () => {
     await sleep(50)
     console.error = quiet
     await hub.stop()
-    const { id } = (await store.find(operator))!
+    const { id } = (await store.find(token))!
     const rows = await store.readingsBetween(id, '1-filler', now - 200_000, now + 1)
     expect(rows.map((r) => r.seq)).toEqual(Array.from({ length: 101 }, (_, i) => i + 1))
   })
@@ -260,15 +248,15 @@ describe('storage', () => {
   it('gives back the readings around an incident, only to that factory', async () => {
     await boot()
     now = Date.now()
-    const { manager } = await createPlant()
-    await (await connect(manager)).snapshot()
+    const { token } = await createPlant()
+    await (await connect(token)).snapshot()
     run(10)
     await sleep(100)
     run(1)
     await sleep(100)
     const url = `http://127.0.0.1:${port}/api/readings?machine=1-packer&from=${now - 5000}&to=${now}`
     const rows = (await (
-      await fetch(url, { headers: { authorization: `Bearer ${manager}` } })
+      await fetch(url, { headers: { authorization: `Bearer ${token}` } })
     ).json()) as Reading[]
     expect(rows).toHaveLength(6)
     expect(rows[0]).toMatchObject({ machine: '1-packer', state: 'running' })
@@ -278,15 +266,15 @@ describe('storage', () => {
 
 it('limits how many live connections one address can hold', async () => {
   await boot({ connectionsPerAddress: 2 })
-  const { operator } = await createPlant()
-  const first = await connect(operator)
-  const second = await connect(operator)
+  const { token } = await createPlant()
+  const first = await connect(token)
+  const second = await connect(token)
   await Promise.all([first.snapshot(), second.snapshot()])
-  expect(await (await connect(operator)).closed()).toBe(4001)
+  expect(await (await connect(token)).closed()).toBe(4001)
   first.socket.close()
   await first.closed()
   await sleep(20)
-  await (await connect(operator)).snapshot()
+  await (await connect(token)).snapshot()
 })
 
 it('limits how many factories one address can create', async () => {
@@ -316,18 +304,18 @@ describe('limits', () => {
     expect(await (await connect()).closed()).toBe(4001)
     first.socket.close()
     await first.closed()
-    const { operator } = JSON.parse(
+    const { token } = JSON.parse(
       (await app.inject({ method: 'POST', url: '/api/plants', headers: { 'x-visitor': 'c' } }))
         .body,
-    ) as PlantTokens
-    await (await connect(operator)).snapshot()
+    ) as PlantKey
+    await (await connect(token)).snapshot()
   })
 
   it('lets ten people watch one factory', async () => {
     await boot()
-    const { operator } = await createPlant()
-    for (let i = 0; i < 10; i++) await (await connect(operator)).snapshot()
-    expect(await (await connect(operator)).closed()).toBe(4001)
+    const { token } = await createPlant()
+    for (let i = 0; i < 10; i++) await (await connect(token)).snapshot()
+    expect(await (await connect(token)).closed()).toBe(4001)
   })
 })
 
@@ -345,8 +333,8 @@ describe('housekeeping', () => {
   it('puts away a factory nobody watches, and the pause is no lost signal', async () => {
     await boot()
     now = Date.now()
-    const { operator } = await createPlant()
-    const viewer = await connect(operator)
+    const { token } = await createPlant()
+    const viewer = await connect(token)
     await viewer.snapshot()
     run(5)
     viewer.socket.close()
@@ -358,7 +346,7 @@ describe('housekeeping', () => {
     hub.tick(Date.now() + 21_000)
     await viewer.wait(() => hub.size === 0)
 
-    const back = await connect(operator)
+    const back = await connect(token)
     expect((await back.snapshot()).readings).toHaveLength(15 * 5)
     now = Date.now() + 3_600_000
     run(5)
@@ -369,7 +357,7 @@ describe('housekeeping', () => {
   it('deletes factories nobody opened for a day, and readings older than an hour', async () => {
     await boot({ warmUp: 2 })
     const [forgotten, recent] = [await createPlant(), await createPlant()]
-    const id = async (tokens: PlantTokens) => (await store.find(tokens.operator))?.id
+    const id = async (tokens: PlantKey) => (await store.find(tokens.token))?.id
     const [forgottenId, recentId] = [await id(forgotten), await id(recent)]
     await sql("UPDATE plants SET seen_at = now() - interval '25 hours' WHERE id = $1", [
       forgottenId,
@@ -416,7 +404,7 @@ describe('the program', () => {
     const exit = once(program, 'exit')
     await once(program.stdout, 'data')
     const tokens = await createPlant()
-    const operator = await connect(tokens.operator)
+    const operator = await connect(tokens.token)
     await operator.snapshot()
     operator.send({ type: 'fault', machine: '1-filler', fault: 'jam' })
     await operator.update((m) => m.events.length > 0)
@@ -424,7 +412,7 @@ describe('the program', () => {
     expect(await exit).toEqual([0, null])
     expect(await operator.closed()).toBe(1012)
 
-    const saved = await store.load((await store.find(tokens.operator))!.id)
+    const saved = await store.load((await store.find(tokens.token))!.id)
     expect(saved!.events.length).toBeGreaterThan(0)
   })
 

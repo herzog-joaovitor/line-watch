@@ -28,14 +28,14 @@ function setup() {
     }
     throw new Error(`Still waiting after ${max} ticks`)
   }
-  const as = (role: 'operator' | 'manager', command: Command) => plant.command(role, command, now)
+  const send = (command: Command) => plant.command(command, now)
   const fix = () => {
     const incident = plant.monitor.incidents.findLast((i) => i.status === 'open')!
-    expect(as('operator', { type: 'acknowledge', incident: incident.id })).toBeNull()
-    expect(as('operator', { type: 'repair', incident: incident.id })).toBeNull()
+    expect(send({ type: 'acknowledge', incident: incident.id })).toBeNull()
+    expect(send({ type: 'repair', incident: incident.id })).toBeNull()
   }
   run(5)
-  return { plant, run, until, as, fix, fastest: () => fastest }
+  return { plant, run, until, send, fix, fastest: () => fastest }
 }
 const all = (over: Partial<Record<1 | 2 | 3, Condition>> = {}) => LINES.map((l) => over[l] ?? 'ok')
 
@@ -64,8 +64,8 @@ describe('dividing the work', () => {
 
 describe('a hot machine', () => {
   it('is slowed down before it shuts itself off, while the twin factory loses it', () => {
-    const { plant, run, as } = setup()
-    as('operator', { type: 'fault', machine: '1-pasteurizer', fault: 'overheat' })
+    const { plant, run, send } = setup()
+    send({ type: 'fault', machine: '1-pasteurizer', fault: 'overheat' })
     run(60)
     expect(plant.simulator.state.machines['1-pasteurizer'].tripped).toBe(false)
     expect(plant.twin.state.machines['1-pasteurizer'].tripped).toBe(true)
@@ -76,8 +76,8 @@ describe('a hot machine', () => {
   })
 
   it('is emptied before the repair, so nothing inside it is spoiled', () => {
-    const { plant, until, as, fix } = setup()
-    as('operator', { type: 'fault', machine: '1-pasteurizer', fault: 'overheat' })
+    const { plant, until, send, fix } = setup()
+    send({ type: 'fault', machine: '1-pasteurizer', fault: 'overheat' })
     until(() => plant.monitor.incidents.length > 0)
     fix()
     until(() => plant.stats.rates[0] === 0)
@@ -91,28 +91,28 @@ describe('a hot machine', () => {
 })
 
 it('sends no more bottles to a line that stopped, before the alarm is even sure', () => {
-  const { plant, run, as } = setup()
-  as('operator', { type: 'fault', machine: '2-labeler', fault: 'jam' })
+  const { plant, run, send } = setup()
+  send({ type: 'fault', machine: '2-labeler', fault: 'jam' })
   run(2)
   expect(plant.monitor.incidents).toEqual([])
   expect(plant.stats.rates).toEqual([48, 0, 48])
 })
 
 it('notices a stopped machine through its neighbours when it lost its signal', () => {
-  const { plant, run, as } = setup()
-  as('operator', { type: 'cut_signal', machine: '3-capper' })
+  const { plant, run, send } = setup()
+  send({ type: 'cut_signal', machine: '3-capper' })
   run(5)
   expect(plant.control.conditions[2]).toBe('blind')
-  as('operator', { type: 'fault', machine: '3-capper', fault: 'jam' })
+  send({ type: 'fault', machine: '3-capper', fault: 'jam' })
   run(4)
   expect(plant.control.decision).toMatchObject({ reason: 'stopped', line: 3, speeds: [48, 48, 0] })
 })
 
 describe('planned maintenance', () => {
   it('builds a reserve first, so the stop loses no production', () => {
-    const { plant, until, run, as } = setup()
-    expect(as('operator', { type: 'maintenance', line: 2 })).toBeNull()
-    expect(as('operator', { type: 'maintenance', line: 3 })).toBe('not_now')
+    const { plant, until, run, send } = setup()
+    expect(send({ type: 'maintenance', line: 2 })).toBeNull()
+    expect(send({ type: 'maintenance', line: 3 })).toBe('not_now')
     run(5)
     expect(plant.control.decision).toMatchObject({ reason: 'reserve', speeds: [48, 48, 48] })
     until(() => plant.stats.rates[1] === 0)
@@ -129,9 +129,9 @@ describe('planned maintenance', () => {
   })
 
   it('waits while another line is broken', () => {
-    const { plant, run, as } = setup()
-    as('operator', { type: 'maintenance', line: 2 })
-    as('operator', { type: 'fault', machine: '1-filler', fault: 'jam' })
+    const { plant, run, send } = setup()
+    send({ type: 'maintenance', line: 2 })
+    send({ type: 'fault', machine: '1-filler', fault: 'jam' })
     run(45)
     expect(plant.stats.rates[1]).toBeGreaterThan(0)
     const steps = plant.events.flatMap((e) => (e.type === 'maintenance' ? [e.step] : []))
@@ -142,16 +142,10 @@ describe('planned maintenance', () => {
 describe("the owner's rules", () => {
   const off = { type: 'policy', ...DEFAULT_POLICY, autopilot: false } as const
 
-  it('only a manager can change them', () => {
-    const { as } = setup()
-    expect(as('operator', off)).toBe('forbidden')
-    expect(as('manager', off)).toBeNull()
-  })
-
   it('without the autopilot, the factory loses exactly what its twin does', () => {
-    const { plant, run, as, fix } = setup()
-    as('manager', off)
-    as('operator', { type: 'fault', machine: '1-pasteurizer', fault: 'overheat' })
+    const { plant, run, send, fix } = setup()
+    send(off)
+    send({ type: 'fault', machine: '1-pasteurizer', fault: 'overheat' })
     run(40)
     fix()
     run(60)
@@ -163,17 +157,17 @@ describe("the owner's rules", () => {
 it('never exceeds the rated speed, whatever breaks and whenever', () => {
   let seed = 7
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-  const { plant, run, as, fastest } = setup()
+  const { plant, run, send, fastest } = setup()
   const machines = Object.keys(plant.monitor.history) as MachineId[]
   for (let i = 0; i < 400; i++) {
     const machine = machines[Math.floor(random() * 15)]!
     const fault = (['overheat', 'bearing', 'jam'] as const)[Math.floor(random() * 3)]!
-    if (random() < 0.15) as('operator', { type: 'fault', machine, fault })
-    if (random() < 0.05) as('operator', { type: 'cut_signal', machine })
-    if (random() < 0.05) as('operator', { type: 'maintenance', line: 1 })
+    if (random() < 0.15) send({ type: 'fault', machine, fault })
+    if (random() < 0.05) send({ type: 'cut_signal', machine })
+    if (random() < 0.05) send({ type: 'maintenance', line: 1 })
     for (const { id, status } of plant.monitor.incidents) {
-      if (status === 'open') as('operator', { type: 'acknowledge', incident: id })
-      if (status === 'acknowledged') as('operator', { type: 'repair', incident: id })
+      if (status === 'open') send({ type: 'acknowledge', incident: id })
+      if (status === 'acknowledged') send({ type: 'repair', incident: id })
     }
     run(5)
   }
@@ -181,8 +175,8 @@ it('never exceeds the rated speed, whatever breaks and whenever', () => {
   // With nothing new breaking, it finds its way back to normal by itself.
   for (let i = 0; i < 40; i++) {
     for (const { id, status } of plant.monitor.incidents) {
-      if (status === 'open') as('operator', { type: 'acknowledge', incident: id })
-      if (status === 'acknowledged') as('operator', { type: 'repair', incident: id })
+      if (status === 'open') send({ type: 'acknowledge', incident: id })
+      if (status === 'acknowledged') send({ type: 'repair', incident: id })
     }
     run(100)
   }
@@ -192,8 +186,8 @@ it('never exceeds the rated speed, whatever breaks and whenever', () => {
 
 describe('the options shown to the owner', () => {
   it('match what then happens', () => {
-    const { plant, until, as, fix } = setup()
-    as('operator', { type: 'fault', machine: '2-labeler', fault: 'jam' })
+    const { plant, until, send, fix } = setup()
+    send({ type: 'fault', machine: '2-labeler', fault: 'jam' })
     until(() => plant.monitor.incidents.length > 0)
     const before = plant.stats
     const { options, best } = optionsFor(2, plant.control.conditions, plant.control.policy)

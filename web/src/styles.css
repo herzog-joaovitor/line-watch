@@ -128,15 +128,8 @@ button.plain {
   font-size: 1.25rem;
   font-weight: 600;
 }
-.brand span,
-.viewers {
+.brand span {
   color: var(--steel);
-}
-.top-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
 }
 .choice {
   display: flex;
@@ -152,29 +145,6 @@ button.plain {
 .choice button[aria-pressed='true'] {
   background: var(--raised);
   font-weight: 600;
-}
-.invite {
-  position: relative;
-}
-.invite-box {
-  position: absolute;
-  z-index: 2;
-  top: calc(100% + 8px);
-  right: 0;
-  display: grid;
-  gap: 12px;
-  width: min(340px, calc(100vw - 32px));
-  padding: 16px;
-  border: 1px solid var(--steel);
-  border-radius: 4px;
-  background: var(--raised);
-}
-.invite-box input {
-  width: 100%;
-  padding: 8px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: #fff;
 }
 .offline {
   padding: 8px clamp(16px, 3vw, 40px);
@@ -199,6 +169,7 @@ button.plain {
 }
 .guide {
   display: grid;
+  flex: 1;
   gap: 12px;
 }
 .guide > p {
@@ -231,7 +202,7 @@ button.plain {
   display: grid;
   flex: none;
   gap: 8px;
-  max-width: 460px;
+  max-width: 600px;
 }
 .action {
   font-weight: 600;
@@ -242,8 +213,13 @@ button.plain {
   padding-top: 4px;
 }
 .totals dt {
+  max-width: 9.5em;
   color: var(--steel);
-  white-space: nowrap;
+  line-height: 1.25;
+}
+.totals > div {
+  display: grid;
+  align-content: end;
 }
 .totals dd {
   font-size: 1.7rem;
@@ -252,94 +228,196 @@ button.plain {
   white-space: nowrap;
 }
 
-/* The five machines of the chosen line, in the order the bottles pass them. */
-.machines {
+.totals .regular {
+  color: var(--steel);
+  font-size: 1rem;
+  font-weight: 400;
+}
+.actions .or {
+  flex-basis: 100%;
+  margin-top: 4px;
+  color: var(--steel);
+}
+
+/* The factory as a map. Each tile draws its piece of the belt, so a row reads as one line. */
+.workbench {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr);
   border-block: 1px solid var(--line);
   background: var(--panel);
 }
-.machine {
+.track {
   display: grid;
-  grid-template-rows: auto minmax(1.45em, auto) auto auto;
-  gap: 2px;
+  grid-template-columns: 5.5em repeat(5, minmax(0, 1fr));
+}
+.track + .track {
+  border-top: 1px solid var(--line);
+}
+.track-name {
+  align-self: center;
+  padding-left: clamp(16px, 3vw, 40px);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.tile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
   align-content: start;
-  padding: 14px clamp(10px, 1.6vw, 24px) 16px;
+  padding: 14px 8px 16px;
   border: 0;
   border-top: 4px solid transparent;
-  border-left: 1px solid var(--line);
   border-radius: 0;
-  text-align: left;
 }
-.machine:first-child {
-  border-left: 0;
+.tile:active:not(:disabled) {
+  transform: none;
 }
-.machine[aria-pressed='true'] {
+.tile:focus-visible {
+  outline-offset: -4px;
+}
+.tile[aria-pressed='true'] {
   border-top-color: var(--ink);
   background: var(--raised);
 }
-.machine:active:not(:disabled) {
-  transform: none;
-}
-.machine:focus-visible {
-  outline-offset: -4px;
-}
-.machine-name {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 1.15rem;
-  font-weight: 600;
-}
-.machine-state {
-  color: var(--steel);
-}
-.machine.is-alarm,
-.machine.is-handled {
-  border-top-color: var(--alarm);
-}
-.machine.is-alarm {
+.tile.is-alarm,
+.tile.is-handled {
   background: var(--alarm-wash);
 }
-.machine.is-silent {
-  border-top-color: var(--silent);
+.tile.is-silent {
   background: var(--silent-wash);
 }
-.machine.is-silent .metric {
-  opacity: 0.55;
+.tile-machine {
+  position: relative;
+  display: block;
+  margin: 0 -8px;
+  border-bottom: 5px solid #8c9797;
 }
-.metric {
-  display: grid;
-  grid-template-columns: 5.6em minmax(0, 1fr);
-  gap: 8px;
-  align-items: center;
-  margin-top: 6px;
+.tile-machine .mark {
+  position: absolute;
+  top: 0;
+  right: 10px;
+  width: 18px;
+  height: 18px;
 }
-.metric-value {
-  white-space: nowrap;
+.machine-icon {
+  display: block;
+  width: 88px;
+  max-width: 90%;
+  margin: 0 auto;
 }
-.metric b {
-  font-size: 1.35rem;
-  font-weight: 500;
+.machine-icon .body {
+  fill: #a3aeae;
 }
-.metric.is-over .metric-value {
-  color: var(--alarm);
+.machine-icon .trim {
+  fill: #5f6b6d;
 }
-.metric.is-over b {
+.tile[aria-pressed='true'] .body {
+  fill: #7d8888;
+}
+.tile[aria-pressed='true'] .trim {
+  fill: var(--ink);
+}
+.tile.is-alarm .body,
+.tile.is-handled .body {
+  fill: #c4122f;
+}
+.tile.is-alarm .trim,
+.tile.is-handled .trim {
+  fill: #7a0a1c;
+}
+.tile.is-silent .body {
+  fill: #9aa7d6;
+}
+.tile.is-silent .trim {
+  fill: var(--silent);
+}
+.tile-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tile[aria-pressed='true'] .tile-name {
   font-weight: 600;
 }
-.spark {
-  width: 100%;
-  height: 26px;
+.gauge {
+  display: block;
+  width: 88px;
+  max-width: 90%;
+  height: 7px;
+  margin: 0 auto;
+  background: #c3caca;
 }
-.spark path {
+.gauge span {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+  transition: width 0.6s;
+}
+.gauge.is-over span {
+  background: var(--alarm);
+}
+
+.breaker {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  padding: 20px clamp(16px, 2vw, 32px) 24px;
+  border-left: 1px solid var(--line);
+  background: var(--raised);
+}
+.breaker h3 {
+  font-size: 1.35rem;
+}
+.breaker h4 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.breaker-problem {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 12px 14px;
+  border-left: 5px solid var(--alarm);
+  background: var(--alarm-wash);
+}
+.breaker-problem.is-silent {
+  border-left-color: var(--silent);
+  background: var(--silent-wash);
+}
+.troubles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.troubles button {
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  gap: 10px;
+  align-content: start;
+  padding: 12px;
+  line-height: 1.3;
+  text-align: left;
+}
+.troubles button:hover:not(:disabled) {
+  background: var(--panel);
+}
+.troubles strong {
+  font-weight: 600;
+}
+.troubles small {
+  display: block;
+  margin-top: 2px;
+  color: var(--steel);
+  font-size: 1rem;
+}
+.trouble-icon {
+  width: 32px;
+  height: 32px;
   fill: none;
-  stroke: var(--steel);
-  stroke-width: 1.5;
-  vector-effect: non-scaling-stroke;
-}
-.is-over .spark path {
-  stroke: var(--alarm);
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* Three rows. The scene is 20 units wide and each line 4.4 tall, so each status sits by its line. */
@@ -396,9 +474,22 @@ button.plain {
   font-size: 1.35rem;
   font-weight: 600;
 }
-.line-condition {
-  grid-column: 1 / -1;
+.line-condition,
+.line-change {
   grid-row: 2;
+}
+.line-change {
+  text-align: right;
+}
+.line-scale {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: space-between;
+  color: var(--steel);
+  font-size: 0.9rem;
+}
+.line-scale span:first-child {
+  text-align: right;
 }
 .line-rate {
   color: var(--ink);
@@ -429,43 +520,85 @@ button.plain {
   background: var(--steel);
 }
 
+/* The regular factory is always hatched or dashed, and yours is always solid. */
 .value {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   gap: 24px 56px;
-  padding: 28px clamp(16px, 3vw, 40px);
+  padding: 32px clamp(16px, 3vw, 40px);
 }
-.value-text {
+.value > header,
+.value > details {
+  grid-column: 1 / -1;
+}
+.value > header p,
+.inspect > header p {
+  max-width: 75ch;
+  margin-top: 6px;
+  font-size: 1.1rem;
+}
+.value-money {
   display: grid;
   gap: 14px;
   align-content: start;
 }
 .value dl {
   display: grid;
+  gap: 16px;
 }
 .value dl > div {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: 1fr auto;
   align-items: baseline;
-  gap: 16px;
-  padding: 4px 0;
-  font-size: 1.1rem;
+  gap: 2px 16px;
 }
 .value dd {
   font-size: 1.35rem;
-  font-weight: 500;
+  font-weight: 600;
+}
+.value .made {
+  grid-column: 1 / -1;
+  color: var(--steel);
+  font-size: 1rem;
+  font-weight: 400;
 }
 .value .is-saved {
+  padding-top: 10px;
   border-top: 2px solid var(--ink);
   font-weight: 600;
 }
 .value .is-saved dd {
   font-size: 2.6rem;
+  line-height: 1.1;
+}
+.bar {
+  grid-column: 1 / -1;
+  height: 18px;
+  background: #c3caca;
+}
+.bar span {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+  transition: width 0.6s;
+}
+.is-twin .bar span {
+  background: repeating-linear-gradient(135deg, var(--steel) 0 3px, var(--panel) 3px 7px);
+}
+summary {
+  padding: 8px 0;
   font-weight: 600;
-  line-height: 1.2;
+  cursor: pointer;
+}
+.value details ul {
+  display: grid;
+  gap: 6px;
+  max-width: 75ch;
+  padding-left: 1.2em;
+  list-style: disc;
 }
 .chart.output svg {
-  height: 190px;
+  height: 260px;
 }
 .chart.output figcaption {
   flex-wrap: wrap;
@@ -510,21 +643,24 @@ button.plain {
   align-content: start;
 }
 .choices small,
-.totals small {
+.incidents small {
   display: block;
   color: var(--steel);
   font-size: 1rem;
   font-weight: 400;
 }
 .options li {
-  display: flex;
-  justify-content: space-between;
-  gap: 24px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 24px;
   padding: 10px 12px;
   border-top: 1px solid var(--line);
 }
 .options li:last-child {
   border-bottom: 1px solid var(--line);
+}
+.options .bar {
+  height: 8px;
 }
 .options li.is-best {
   background: var(--raised);
@@ -564,15 +700,41 @@ button.plain {
   flex: 1 1 220px;
 }
 
-.how {
-  padding: 28px clamp(16px, 3vw, 40px);
+.inspect {
   border-top: 1px solid var(--line);
+}
+.inspect > header {
+  padding: 32px clamp(16px, 3vw, 40px) 18px;
+}
+.detail {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 24px 56px;
+  padding: 24px clamp(16px, 3vw, 40px) 32px;
+}
+.detail-text {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  justify-items: start;
+}
+.detail h3 {
+  font-size: 1.2rem;
+}
+.history {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 32px 56px;
+  padding: 32px clamp(16px, 3vw, 40px) 48px;
+  border-top: 1px solid var(--line);
+}
+.more details {
+  border-bottom: 1px solid var(--line);
 }
 .how ol {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 20px 40px;
-  margin-top: 14px;
+  gap: 12px;
+  padding-bottom: 16px;
   counter-reset: step;
 }
 .how li {
@@ -580,31 +742,6 @@ button.plain {
 }
 .how h3::before {
   content: counter(step) '. ';
-}
-.machines-title {
-  padding: 24px clamp(16px, 3vw, 40px) 12px;
-  border-top: 1px solid var(--line);
-}
-
-.lower {
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: 32px 56px;
-  padding: 28px clamp(16px, 3vw, 40px) 56px;
-}
-.detail,
-.history {
-  display: grid;
-  gap: 14px;
-  align-content: start;
-}
-.history {
-  gap: 28px;
-}
-.charts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 24px 32px;
 }
 .chart figcaption {
   display: flex;
@@ -657,17 +794,6 @@ button.plain {
   stroke: var(--floor);
   stroke-width: 2;
 }
-.limit-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-}
-.limit-tools span {
-  margin-right: auto;
-}
-
 .incidents {
   max-height: 260px;
   margin-top: 8px;
@@ -769,113 +895,81 @@ button.plain {
   gap: 14px;
 }
 
-@media (max-width: 1100px) {
-  .lower {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .metric {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-  }
-}
 @media (max-width: 900px) {
   .lead {
     flex-direction: column;
   }
   .floor,
   .value,
+  .detail,
+  .workbench,
+  .history,
   .choices {
     grid-template-columns: minmax(0, 1fr);
   }
   .lines {
     grid-template-rows: none;
   }
-  .how ol {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .breaker {
+    border-top: 1px solid var(--line);
+    border-left: 0;
   }
 }
 @media (max-width: 700px) {
   .brand span {
     display: none;
   }
-  .top-tools {
-    display: contents;
+  /* The names don't fit five across. The chosen machine is named right below the map. */
+  .track {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
-  .top .language {
-    order: -1;
+  .track-name {
+    grid-column: 1 / -1;
+    padding: 8px 16px 0;
   }
-  .invite-box {
-    right: auto;
-    left: 0;
+  .tile {
+    padding-block: 6px 12px;
   }
-  .brand {
-    order: -2;
-  }
-  .viewers {
-    order: 1;
-    width: 100%;
-  }
-  .machines {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .machine {
-    grid-template-columns: minmax(0, 1fr) 3.4em 5em;
-    grid-template-rows: auto auto;
-    gap: 0 12px;
-    padding: 8px 16px;
-    border-top: 1px solid var(--line);
-    border-left: 4px solid transparent !important;
-  }
-  .machine[aria-pressed='true'] {
-    border-top-color: var(--line);
-    border-left-color: var(--ink) !important;
-  }
-  .machine.is-alarm,
-  .machine.is-handled {
-    border-top-color: var(--line);
-    border-left-color: var(--alarm) !important;
-  }
-  .machine.is-silent {
-    border-top-color: var(--line);
-    border-left-color: var(--silent) !important;
-  }
-  .machine-name,
-  .machine-state {
-    grid-column: 1;
-  }
-  .metric {
-    grid-row: 1 / 3;
-    grid-column: 2;
-    align-self: center;
-    margin: 0;
-    text-align: right;
-  }
-  .metric:last-child {
-    grid-column: 3;
-  }
-  .spark {
+  .tile-name {
     display: none;
   }
-  .charts {
+  .troubles {
     grid-template-columns: minmax(0, 1fr);
+  }
+  /* One row per number, with the regular factory under its name. */
+  .summary,
+  .totals {
+    width: 100%;
   }
   .totals {
     display: grid;
-    grid-template-columns: repeat(3, auto);
-    justify-content: space-between;
-    gap: 12px;
-    width: 100%;
+    gap: 10px;
   }
   .totals > div {
-    display: grid;
-    align-content: end;
+    grid-template-columns: 1fr auto;
+    align-items: center;
   }
   .totals dt {
-    line-height: 1.2;
-    white-space: normal;
+    max-width: none;
   }
   .totals dd {
-    font-size: 1.4rem;
+    grid-row: 1 / 3;
+    grid-column: 2;
+  }
+  .totals .regular {
+    grid-row: 2;
+    grid-column: 1;
+  }
+  .incidents li,
+  .incidents li.is-done {
+    grid-template-columns: 1fr auto;
+    padding: 8px 0;
+  }
+  .incidents li .mark {
+    display: none;
+  }
+  .incidents li > span:not(.quiet) {
+    grid-column: 1 / -1;
   }
   .log li {
     grid-template-columns: 4.6em minmax(0, 1fr);
@@ -886,14 +980,11 @@ button.plain {
   .guide .actions {
     width: 100%;
   }
-  .how ol {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .options li {
     gap: 12px;
   }
   .option-cost {
-    flex: 0 1 9.5em;
+    max-width: 9.5em;
   }
 }
 @media print {

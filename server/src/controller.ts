@@ -1,6 +1,7 @@
 import {
   LINES,
   NORMAL_SPEED,
+  limitsOf,
   lineOf,
   machinesOf,
   type Condition,
@@ -57,7 +58,7 @@ export function conditionOf(line: Line, service: Service | null, monitor: Monito
   if (active.some((i) => i.kind === 'vibration')) return 'worn'
   if (active.some((i) => i.kind === 'signal')) return 'blind'
   const near = ids.some((id, i) => {
-    const limits = monitor.state.limits[id]
+    const limits = limitsOf(id)
     const r = last[i]
     return (
       r &&

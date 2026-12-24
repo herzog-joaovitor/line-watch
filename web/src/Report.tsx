@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Incident, Reading } from '../../shared/protocol.ts'
+import { limitsOf, type Incident, type Reading } from '../../shared/protocol.ts'
 import { Chart } from './Chart.tsx'
 import { actorOf, describe, useText } from './i18n.tsx'
 import type { Live } from './live.ts'
@@ -78,7 +78,7 @@ export function ReportDialog(props: {
               limit={
                 incident.kind === metric && incident.limit !== null
                   ? incident.limit
-                  : view.limits[incident.machine][metric]
+                  : limitsOf(incident.machine)[metric]
               }
               from={from}
               to={to}
@@ -99,19 +99,6 @@ export function ReportDialog(props: {
         <footer>
           <p className="quiet">{t.reportNote}</p>
           <div className="actions">
-            {incident.signedOffAt !== null ? (
-              <strong>{t.signedOff}</strong>
-            ) : view.role === 'manager' ? (
-              <button
-                type="button"
-                className="primary"
-                onClick={() => live.send({ type: 'sign_off', incident: incident.id })}
-              >
-                {t.signOff}
-              </button>
-            ) : (
-              <span className="quiet">{t.signOffHelp}</span>
-            )}
             <button type="button" onClick={() => window.print()}>
               {t.print}
             </button>

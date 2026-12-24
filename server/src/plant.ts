@@ -7,7 +7,6 @@ import {
   MATERIAL_COST,
   REPAIR_TICKS,
   TICK_MS,
-  limitRange,
   lineOf,
   machinesOf,
   type Actor,
@@ -21,7 +20,6 @@ import {
   type Output,
   type PlantEvent,
   type Reading,
-  type Role,
   type ServerMessage,
   type Stats,
 } from '../../shared/protocol.ts'
@@ -30,15 +28,13 @@ import { Monitor, initialMonitor, type MonitorState } from './monitor.ts'
 import { Simulator, type SimulatorState } from './simulator.ts'
 
 // One visitor's factory: the simulated machines, the monitoring that watches them, the controller that
-// sets their speeds and the rules about who may do what. No sockets, timers or database here, so all of
+// sets their speeds and the commands people give. No sockets, timers or database here, so all of
 // it can be tested with a fake clock.
 //
 // It also runs a twin: the same factory with the same faults and repairs at the same moments, where
 // every line keeps its normal speed. What Line Watch saves is the difference between the two.
 
-export const STATE_VERSION = 2
-const MANAGER_ONLY: Command['type'][] = ['assign', 'sign_off', 'limit', 'policy']
-const OPERATOR_ONLY: Command['type'][] = ['acknowledge', 'repair']
+export const STATE_VERSION = 3
 const EVENTS_KEPT = 100
 const INCIDENTS_KEPT = 50
 const POSTPONE_TICKS = 10
@@ -75,7 +71,6 @@ export interface Pending {
   incidents: Incident[]
   events: PlantEvent[]
   output: Output[]
-  limitsChanged: boolean
 }
 
 const nothingPending = (): Pending => ({
@@ -83,7 +78,6 @@ const nothingPending = (): Pending => ({
   incidents: [],
   events: [],
   output: [],
-  limitsChanged: false,
 })
 const total = (values: number[]) => values.reduce((a, b) => a + b, 0)
 const cents = (value: number) => Math.round(value * 100) / 100
@@ -168,11 +162,8 @@ export class Plant {
     }
   }
 
-  command(role: Role, command: Command, now: number): CommandError | null {
-    if (role !== 'manager' && MANAGER_ONLY.includes(command.type)) return 'forbidden'
-    if (role !== 'operator' && OPERATOR_ONLY.includes(command.type)) return 'forbidden'
-
-    // Breaking things belongs to the demo, not to a role in the factory.
+  command(command: Command, now: number): CommandError | null {
+    // Breaking things is part of the demo, not of running the factory.
     if (command.type === 'fault') {
       if (this.controller.services[lineOf(command.machine)]) return 'not_now'
       if (!this.simulator.breakMachine(command.machine, command.fault)) return 'not_now'
@@ -185,22 +176,10 @@ export class Plant {
       this.log(now, 'visitor', { type: 'signal_cut', machine: command.machine })
       return null
     }
-    if (command.type === 'limit') {
-      const { machine, metric, value } = command
-      const range = limitRange(machine, metric)
-      if (!(value >= range.min && value <= range.max)) return 'out_of_range'
-      const limits = this.monitor.state.limits[machine]
-      const from = limits[metric]
-      if (from === value) return null
-      limits[metric] = value
-      this.pending.limitsChanged = true
-      this.log(now, role, { type: 'limit', machine, metric, from, to: value })
-      return null
-    }
     if (command.type === 'policy') {
       const { autopilot, maxSpeed, catchUp } = command
       this.controller.policy = { autopilot, maxSpeed, catchUp }
-      this.log(now, role, command)
+      this.log(now, 'operator', command)
       return null
     }
     if (command.type === 'maintenance') {
@@ -208,7 +187,7 @@ export class Plant {
       if (this.controller.maintenance || this.controller.services[line]) return 'not_now'
       this.controller.maintenance = { line, startsAt: now + MAINTENANCE_NOTICE * TICK_MS }
       this.controller.postponed = false
-      this.log(now, role, { type: 'maintenance', line, step: 'planned' })
+      this.log(now, 'operator', { type: 'maintenance', line, step: 'planned' })
       return null
     }
 
@@ -220,7 +199,7 @@ export class Plant {
         if (incident.status !== 'open') return 'not_now'
         incident.status = 'acknowledged'
         incident.acknowledgedAt = now
-        this.log(now, role, { type: 'acknowledged', ...about })
+        this.log(now, 'operator', { type: 'acknowledged', ...about })
         break
       case 'repair':
         if (incident.status !== 'acknowledged') return 'not_now'
@@ -229,17 +208,7 @@ export class Plant {
         else this.stop(lineOf(incident.machine), [incident.machine], incident.id, now)
         incident.status = 'repairing'
         incident.repairStartedAt = now
-        this.log(now, role, { type: 'repair_started', ...about })
-        break
-      case 'assign':
-        if (incident.status === 'resolved' || incident.assignee === command.to) return 'not_now'
-        incident.assignee = command.to
-        this.log(now, role, { type: 'assigned', ...about, to: command.to })
-        break
-      case 'sign_off':
-        if (incident.status !== 'resolved' || incident.signedOffAt !== null) return 'not_now'
-        incident.signedOffAt = now
-        this.log(now, role, { type: 'signed_off', ...about })
+        this.log(now, 'operator', { type: 'repair_started', ...about })
         break
     }
     this.touch(incident)
@@ -265,6 +234,8 @@ export class Plant {
       behind: Math.round(this.behind),
       scrapped: Math.round(scrapped),
       cost: cents(costOf(this.simulator.state)),
+      behindWithout: Math.round(this.twin.state.planned - this.twin.state.good),
+      scrappedWithout: Math.round(this.twin.state.scrapped),
       costWithout: cents(costOf(this.twin.state)),
     }
   }
@@ -288,15 +259,13 @@ export class Plant {
     }
   }
 
-  snapshot(role: Role, now: number, viewers: number): ServerMessage {
+  snapshot(now: number, viewers: number): ServerMessage {
     return {
       type: 'snapshot',
       now,
-      role,
       readings: Object.values(this.monitor.history).flat(),
       incidents: this.monitor.incidents,
       events: this.events,
-      limits: this.monitor.state.limits,
       stats: this.stats,
       control: this.control,
       output: this.output,

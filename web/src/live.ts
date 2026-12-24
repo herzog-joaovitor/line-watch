@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Command, PlantTokens, Role, ServerMessage } from '../../shared/protocol.ts'
+import type { Command, PlantKey, ServerMessage } from '../../shared/protocol.ts'
 import { apply, type PlantView } from './plant.ts'
 
 // Opens the factory, keeps the live connection up and reconnects by itself.
@@ -7,29 +7,24 @@ import { apply, type PlantView } from './plant.ts'
 const STORAGE_KEY = 'line-watch'
 const SILENT_AFTER_MS = 6000 // the server speaks every second, so this long means a dead connection
 
-type Tokens = { operator: string; manager?: string }
-export type Phase = 'connecting' | 'live' | 'reconnecting' | 'closed' | 'busy' | 'limited'
+export type Phase = 'connecting' | 'live' | 'reconnecting' | 'busy' | 'limited'
 
 export function backoff(attempt: number, random = Math.random()): number {
   return Math.min(500 * 2 ** attempt, 10_000) * (0.5 + random / 2)
 }
 
-function invited(): Tokens | null {
-  const token = new URLSearchParams(location.hash.slice(1)).get('join')
-  return token ? { operator: token } : null
-}
-
-function stored(): Tokens | null {
+function stored(): PlantKey | null {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as Tokens | null
+    const { token } = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as Partial<PlantKey>
+    return token ? { token } : null
   } catch {
     return null
   }
 }
 
-function store(tokens: Tokens | null) {
+function store(key: PlantKey | null) {
   try {
-    if (tokens) localStorage.setItem(STORAGE_KEY, JSON.stringify(tokens))
+    if (key) localStorage.setItem(STORAGE_KEY, JSON.stringify(key))
     else localStorage.removeItem(STORAGE_KEY)
   } catch {
     // Private windows may refuse storage. The factory then lasts until the page closes.
@@ -39,20 +34,14 @@ function store(tokens: Tokens | null) {
 export interface Live {
   view: PlantView | null
   phase: Phase
-  /** Null for guests, who only have the operator's key. */
-  setRole: ((role: Role) => void) | null
-  inviteLink: string | null
   token: string | null
   send: (command: Command) => void
-  startOwn: () => void
 }
 
 export function useLive(): Live {
-  const [tokens, setTokens] = useState<Tokens | null>(() => invited() ?? stored())
-  const [role, setRole] = useState<Role>('operator')
+  const [key, setKey] = useState<PlantKey | null>(stored)
   const [view, setView] = useState<PlantView | null>(null)
   const [phase, setPhase] = useState<Phase>('connecting')
-  const [generation, setGeneration] = useState(0)
   const socket = useRef<WebSocket | null>(null)
 
   useEffect(() => {
@@ -75,23 +64,22 @@ export function useLive(): Live {
         if (stopped) return
         if (response.status === 429) return setPhase('limited')
         if (!response.ok) return again()
-        const created = (await response.json()) as PlantTokens
+        const created = (await response.json()) as PlantKey
         store(created)
-        setTokens(created)
+        setKey(created)
       } catch {
         again()
       }
     }
 
     const open = () => {
-      if (!tokens) return void create()
+      if (!key) return void create()
       const ws = new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/live`)
       current = ws
       socket.current = ws
       lastHeard = Date.now()
       ws.onopen = () => {
-        const token = role === 'manager' ? tokens.manager : tokens.operator
-        ws.send(JSON.stringify({ type: 'join', token }))
+        ws.send(JSON.stringify({ type: 'join', token: key.token }))
       }
       ws.onmessage = (event) => {
         lastHeard = Date.now()
@@ -107,10 +95,9 @@ export function useLive(): Live {
         if (stopped || current !== ws) return
         if (event.code === 4001) return setPhase('busy')
         if (event.code === 4000) {
-          // The factory was cleaned up. Guests are told, owners get a new one.
-          if (!tokens.manager) return setPhase('closed')
+          // The factory was cleaned up, so start a new one.
           store(null)
-          return setTokens(null)
+          return setKey(null)
         }
         again()
       }
@@ -132,26 +119,16 @@ export function useLive(): Live {
       clearInterval(watchdog)
       current?.close()
     }
-  }, [tokens, role, generation])
+  }, [key])
 
   const send = useCallback((command: Command) => {
     if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(command))
   }, [])
 
-  const startOwn = useCallback(() => {
-    history.replaceState(null, '', location.pathname)
-    setPhase('connecting')
-    setTokens(stored())
-    setGeneration((g) => g + 1)
-  }, [])
-
   return {
     view,
     phase,
-    setRole: tokens?.manager ? setRole : null,
-    inviteLink: tokens?.manager ? `${location.origin}/#join=${tokens.operator}` : null,
     send,
-    startOwn,
-    token: tokens?.[role] ?? null,
+    token: key?.token ?? null,
   }
 }

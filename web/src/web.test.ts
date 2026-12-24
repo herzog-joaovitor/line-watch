@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  MACHINE_IDS,
-  SPECS,
-  kindOf,
   type Control,
   type Incident,
   type PlantEvent,
@@ -13,7 +10,7 @@ import { DEFAULT_POLICY } from '../../shared/plan.ts'
 import { stretches } from './Chart.tsx'
 import { WORDS, describe as describeEvent, explain, makeText } from './i18n.tsx'
 import { backoff } from './live.ts'
-import { apply, lookOf, mostUrgent, type PlantView } from './plant.ts'
+import { apply, closeness, lookOf, mostUrgent, waitingForAlarm } from './plant.ts'
 import { writeReport } from './report.ts'
 
 const reading = (seq: number, over: Partial<Reading> = {}): Reading => ({
@@ -37,8 +34,6 @@ const incident = (over: Partial<Incident> = {}): Incident => ({
   acknowledgedAt: null,
   repairStartedAt: null,
   resolvedAt: null,
-  signedOffAt: null,
-  assignee: null,
   peak: 69,
   limit: 55,
   cost: 0,
@@ -47,24 +42,27 @@ const incident = (over: Partial<Incident> = {}): Incident => ({
   ...over,
 })
 
-const stats = { rates: [40, 40, 40], behind: 0, scrapped: 0, cost: 0, costWithout: 0 }
+const stats = {
+  rates: [40, 40, 40],
+  behind: 0,
+  scrapped: 0,
+  cost: 0,
+  behindWithout: 0,
+  scrappedWithout: 0,
+  costWithout: 0,
+}
 const control: Control = {
   policy: DEFAULT_POLICY,
   conditions: ['ok', 'ok', 'ok'],
   decision: { reason: 'normal', line: null, speeds: [40, 40, 40] },
   maintenance: null,
 }
-const limits = Object.fromEntries(
-  MACHINE_IDS.map((id) => [id, SPECS[kindOf(id)].limits]),
-) as PlantView['limits']
 const snapshot = (over: object = {}): ServerMessage & { type: 'snapshot' } => ({
   type: 'snapshot',
   now: 5000,
-  role: 'operator',
   readings: [reading(1), reading(2)],
   incidents: [],
   events: [],
-  limits,
   stats,
   control,
   output: [],
@@ -132,6 +130,29 @@ describe('the view of the factory', () => {
       'ok',
     ])
   })
+})
+
+it('measures how close a machine is to its alarm, from its usual reading', () => {
+  const at = (over: Partial<Reading>) =>
+    closeness(apply(null, snapshot({ readings: [reading(3, over)] }), 0)!, '1-filler')
+  expect(at({})).toBe(0)
+  expect(at({ temperature: 46.5 })).toBe(0.5)
+  expect(at({ vibration: 6 })).toBe(1)
+})
+
+it('knows when a broken machine has no alarm yet', () => {
+  const fault = { id: 1, at: 0, actor: 'visitor', type: 'fault', machine: '1-filler', fault: 'jam' }
+  const opened = {
+    id: 2,
+    at: 0,
+    actor: 'system',
+    type: 'opened',
+    machine: '1-filler',
+    kind: 'stopped',
+  }
+  const after = (events: object[]) =>
+    waitingForAlarm(apply(null, snapshot({ events }), 0)!, '1-filler')
+  expect([after([]), after([fault]), after([fault, opened])]).toEqual([false, true, false])
 })
 
 it('breaks a chart line where readings are missing', () => {
@@ -216,14 +237,13 @@ it('says everything in both languages', () => {
   const event: PlantEvent = {
     id: 1,
     at: 0,
-    actor: 'manager',
-    type: 'limit',
-    machine: '1-filler',
-    metric: 'vibration',
-    from: 4.5,
-    to: 5,
+    actor: 'operator',
+    type: 'policy',
+    autopilot: true,
+    maxSpeed: 43,
+    catchUp: true,
   }
   expect(describeEvent(event, makeText('pt'))).toBe(
-    'Enchedora da linha 1, limite de vibração: de 4,5 para 5,0 mm/s.',
+    'Regras: velocidade até 43, recuperando depois de uma parada.',
   )
 })

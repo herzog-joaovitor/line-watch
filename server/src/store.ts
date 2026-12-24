@@ -6,7 +6,6 @@ import {
   type MachineId,
   type PlantEvent,
   type Reading,
-  type Role,
 } from '../../shared/protocol.ts'
 import { STATE_VERSION, type Pending, type PlantState, type Saved } from './plant.ts'
 
@@ -17,11 +16,12 @@ const SCHEMA = `
 CREATE TABLE IF NOT EXISTS plants (
   id            uuid PRIMARY KEY,
   operator_hash text NOT NULL UNIQUE,
-  manager_hash  text NOT NULL UNIQUE,
   state         jsonb NOT NULL,
   created_at    timestamptz NOT NULL DEFAULT now(),
   seen_at       timestamptz NOT NULL DEFAULT now()
 );
+-- Factories used to have a second key, for a manager.
+ALTER TABLE plants DROP COLUMN IF EXISTS manager_hash;
 CREATE INDEX IF NOT EXISTS plants_seen_at ON plants (seen_at);
 CREATE TABLE IF NOT EXISTS readings (
   plant_id    uuid NOT NULL REFERENCES plants ON DELETE CASCADE,
@@ -79,21 +79,20 @@ export class Store {
     )
   }
 
-  async create(id: string, operator: string, manager: string, state: PlantState): Promise<void> {
-    await this.pool.query(
-      'INSERT INTO plants (id, operator_hash, manager_hash, state) VALUES ($1, $2, $3, $4)',
-      [id, hash(operator), hash(manager), JSON.stringify(state)],
-    )
+  async create(id: string, token: string, state: PlantState): Promise<void> {
+    await this.pool.query('INSERT INTO plants (id, operator_hash, state) VALUES ($1, $2, $3)', [
+      id,
+      hash(token),
+      JSON.stringify(state),
+    ])
   }
 
-  async find(token: string): Promise<{ id: string; role: Role } | null> {
-    const h = hash(token)
-    const { rows } = await this.pool.query<{ id: string; operator_hash: string }>(
-      'SELECT id, operator_hash FROM plants WHERE operator_hash = $1 OR manager_hash = $1',
-      [h],
+  async find(token: string): Promise<{ id: string } | null> {
+    const { rows } = await this.pool.query<{ id: string }>(
+      'SELECT id FROM plants WHERE operator_hash = $1',
+      [hash(token)],
     )
-    const row = rows[0]
-    return row ? { id: row.id, role: row.operator_hash === h ? 'operator' : 'manager' } : null
+    return rows[0] ?? null
   }
 
   async load(id: string): Promise<Saved | null> {

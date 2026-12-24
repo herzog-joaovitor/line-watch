@@ -36,8 +36,6 @@ reading and sends it. The monitoring applies fixed rules:
 - **A machine that waits is not broken.** When one stops, those before it are blocked and those after it
   run out of bottles. They say so on screen, but raise no alarm that would hide the real cause.
 - **Three ticks of silence is an incident too.**
-- **Managers can move limits, but not too close to normal.** Otherwise a healthy machine would hold its own
-  alarm open.
 
 ## From an alarm to a decision
 
@@ -102,8 +100,8 @@ replaying them, and always right.
 
 ## Factories, keys and limits
 
-- Creating a factory gives two random keys, one per role. Only their hashes are stored. An invitation link
-  carries the operator's key after the `#`, which browsers don't send to the server.
+- Creating a factory gives a random key. Only its hash is stored. The browser that opened the
+  factory keeps the key.
 - A factory nobody watches for 20 seconds is saved and leaves memory. It resumes on the next visit, and
   the pause doesn't count as a lost signal. A day after the last visit it is deleted.
 - The saved state has a version. A factory saved by an older one can't be continued, so its owner gets a new one.
